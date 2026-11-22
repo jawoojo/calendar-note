@@ -1326,20 +1326,8 @@ export class CalendarMemoView extends ItemView {
       return;
     }
 
-    const visibleAllTabs = this.getVisibleTabsInAllMode();
-    const coloredTabs: Array<{ tab: CalendarTab; colorId: string }> = [];
-    for (const tab of visibleAllTabs) {
-      const colorId = this.plugin.settings.cellColors[tab.id]?.[dateKey];
-      if (colorId) {
-        coloredTabs.push({ tab, colorId });
-      }
-    }
-
-    if (coloredTabs.length === 1) {
-      cellEl.classList.add(`cm-bg-${coloredTabs[0].colorId}`);
-    }
-
-    // 전체 보기 메모 블록들의 개별 배경 틴트 동기화 (2개 이상 색 겹침 시 블록 단위로 깔끔히 표현)
+    // [ID 7.2.2] 전체 보기 모드에서는 셀 전체를 한 달력 색으로 덮지 않고,
+    // 각 달력 메모 블록(.cm-all-tab-block)에만 해당 달력의 배경 틴트를 일관되게 적용함.
     const blocks = cellEl.querySelectorAll<HTMLElement>(".cm-all-tab-block");
     blocks.forEach((block) => {
       const tid = block.dataset.tabId;
@@ -1348,7 +1336,7 @@ export class CalendarMemoView extends ItemView {
         if (preset.id) block.classList.remove(`cm-block-bg-${preset.id}`);
       }
       const tabColor = this.plugin.settings.cellColors[tid]?.[dateKey];
-      if (tabColor && coloredTabs.length >= 2) {
+      if (tabColor) {
         block.classList.add(`cm-block-bg-${tabColor}`);
       }
     });
@@ -1404,20 +1392,12 @@ export class CalendarMemoView extends ItemView {
     comp.load();
     this.cellComponents.set(dateKey, comp);
 
-    const coloredCountInAll = allMode
-      ? tabsToRender.filter((t) =>
-          Boolean(this.plugin.settings.cellColors[t.id]?.[dateKey])
-        ).length
-      : 0;
-
     for (const item of nonEmpty) {
       const tabColorId = allMode
         ? this.plugin.settings.cellColors[item.tab.id]?.[dateKey] ?? ""
         : "";
       const blockColorCls =
-        allMode && coloredCountInAll >= 2 && tabColorId
-          ? ` cm-block-bg-${tabColorId}`
-          : "";
+        allMode && tabColorId ? ` cm-block-bg-${tabColorId}` : "";
       const targetContainer = allMode
         ? previewEl.createDiv({
             cls: `cm-all-tab-block cm-tab-color-${item.idx % 6}${blockColorCls}`,
