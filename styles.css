@@ -521,6 +521,7 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
  * -> 옵시디언 기본 12px 스크롤바 및 투명 border가 좁은 캘린더 셀 가로 공간을 잡아먹지 않도록 강제 축소함.
  */
 .cm-cell-preview {
+  --checkbox-size: 13px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -593,8 +594,19 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
   gap: 4px;
 }
 
+/* [ID 5.4.3] 셀 체크박스 크기 고정
+ * -> 옵시디언 전역 글꼴 크기(--font-text-size)를 변경해도 --checkbox-size만 따로 커지거나 작아지지 않고
+ *    셀 본문(12px)과 항상 일정한 비율(13px)을 유지하도록 고정함.
+ */
 .cm-cell-preview input.task-list-item-checkbox {
-  margin: 2px 0 0 0;
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+  flex-shrink: 0;
+  margin: 2px 0 0 0 !important;
+  margin-inline-start: 0 !important;
+  top: 0 !important;
   cursor: pointer;
 }
 
@@ -904,6 +916,7 @@ button.cm-fmt-hl-dot.cm-swatch-green { background-color: #22c55e; }
 button.cm-fmt-hl-dot.cm-swatch-rose { background-color: #f43f5e; }
 
 .cm-popover-editor-host {
+  --checkbox-size: 15px;
   flex: 1;
   min-height: 0;
   overflow: auto;
