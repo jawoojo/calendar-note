@@ -522,6 +522,7 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
  */
 .cm-cell-preview {
   --checkbox-size: 13px;
+  --list-indent: 14px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -578,20 +579,44 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
   font-weight: 700;
 }
 
+/* [ID 5.4.4] 셀 내부 목록 및 체크박스 왼쪽 여백 정리
+ * -> 옵시디언 .markdown-rendered의 기본 padding-inline-start(--list-indent)와 text-indent가
+ *    좁은 캘린더 셀에서 체크박스를 불필요하게 오른쪽으로 밀어내는 문제를 제거함.
+ */
 .cm-cell-preview ul,
 .cm-cell-preview ol {
-  padding-left: 16px;
+  padding-left: 14px !important;
+  padding-inline-start: 14px !important;
 }
 
 .cm-cell-preview ul.contains-task-list {
-  padding-left: 2px;
-  list-style: none;
+  padding-left: 0 !important;
+  padding-inline-start: 0 !important;
+  margin-left: 0 !important;
+  margin-inline-start: 0 !important;
+  list-style: none !important;
+}
+
+.cm-cell-preview ul.contains-task-list ul.contains-task-list {
+  padding-left: 14px !important;
+  padding-inline-start: 14px !important;
 }
 
 .cm-cell-preview li.task-list-item {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: 5px;
+  padding-left: 0 !important;
+  padding-inline-start: 0 !important;
+  margin-left: 0 !important;
+  margin-inline-start: 0 !important;
+  text-indent: 0 !important;
+}
+
+.cm-cell-preview li.task-list-item > p {
+  margin: 0 !important;
+  flex: 1;
+  min-width: 0;
 }
 
 /* [ID 5.4.3] 셀 체크박스 크기 고정
@@ -606,6 +631,7 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
   flex-shrink: 0;
   margin: 2px 0 0 0 !important;
   margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
   top: 0 !important;
   cursor: pointer;
 }
