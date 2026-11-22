@@ -517,13 +517,37 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
 .cm-rec-gray { border-left-color: #64748b; background: rgba(100, 116, 139, 0.13); }
 
 /* 셀 내부 마크다운 미리보기
- * [ID 5.4.2] 셀 내부 스크롤바 초슬림(3px) + 호버 시에만 노출
- * -> 옵시디언 기본 12px 스크롤바 및 투명 border가 좁은 캘린더 셀 가로 공간을 잡아먹지 않도록 강제 축소함.
+ * [ID 5.4.2] 옵시디언 전역 마크다운 타이포그래피 변수 일괄 스코핑 + 초슬림(3px) 스크롤바
+ * -> 옵시디언 전역 글꼴 크기(--font-text-size) 변경 시 제목(#)·체크박스·목록·구분선·인용구·코드·태그·콜아웃이
+ *    셀 본문(12px)과 따로 커지거나 작아지지 않도록 모든 스케일 변수를 셀 단위로 일괄 고정함.
  */
 .cm-cell-preview {
+  --font-text-size: 12px;
+  --line-height-normal: 1.4;
+  --p-spacing: 3px;
+  --heading-spacing: 4px;
+  --h1-size: 13.5px;
+  --h2-size: 13px;
+  --h3-size: 12.5px;
+  --h4-size: 12px;
+  --h5-size: 12px;
+  --h6-size: 11.5px;
+  --h1-line-height: 1.35;
+  --h2-line-height: 1.35;
+  --h3-line-height: 1.35;
+  --h4-line-height: 1.35;
+  --h5-line-height: 1.35;
+  --h6-line-height: 1.35;
   --checkbox-size: 13px;
   --list-indent: 12px;
-  --p-spacing: 3px;
+  --list-spacing: 1px;
+  --code-size: 11px;
+  --tag-size: 11px;
+  --table-text-size: 11px;
+  --callout-padding: 4px 6px;
+  --callout-title-padding: 2px 0;
+  --blockquote-border-thickness: 2px;
+  --hr-thickness: 1px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -560,24 +584,48 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
   background-color: var(--scrollbar-thumb-bg, rgba(128, 128, 128, 0.35)) !important;
 }
 
+/* [ID 5.4.5] rem 기반 블록 마진·패딩 일괄 px 고정 (전역 글꼴 확대/축소 영향 완전 차단) */
 .cm-cell-preview p,
 .cm-cell-preview ul,
 .cm-cell-preview ol,
 .cm-cell-preview blockquote,
 .cm-cell-preview pre,
+.cm-cell-preview table,
+.cm-cell-preview .callout,
 .cm-cell-preview h1,
 .cm-cell-preview h2,
 .cm-cell-preview h3,
-.cm-cell-preview h4 {
-  margin: 0 0 2px 0;
+.cm-cell-preview h4,
+.cm-cell-preview h5,
+.cm-cell-preview h6 {
+  margin: 0 0 2px 0 !important;
+  margin-block: 0 2px !important;
 }
 
-.cm-cell-preview h1,
-.cm-cell-preview h2,
-.cm-cell-preview h3,
-.cm-cell-preview h4 {
-  font-size: 12.5px;
-  font-weight: 700;
+.cm-cell-preview h1 { font-size: 13.5px !important; font-weight: 700; line-height: 1.35 !important; }
+.cm-cell-preview h2 { font-size: 13px !important; font-weight: 700; line-height: 1.35 !important; }
+.cm-cell-preview h3 { font-size: 12.5px !important; font-weight: 700; line-height: 1.35 !important; }
+.cm-cell-preview h4,
+.cm-cell-preview h5,
+.cm-cell-preview h6 { font-size: 12px !important; font-weight: 700; line-height: 1.35 !important; }
+
+.cm-cell-preview blockquote {
+  padding: 1px 0 1px 6px !important;
+  padding-inline-start: 6px !important;
+}
+
+.cm-cell-preview pre {
+  padding: 4px 6px !important;
+  font-size: 11px !important;
+}
+
+.cm-cell-preview code {
+  font-size: 11px !important;
+}
+
+.cm-cell-preview a.tag {
+  font-size: 11px !important;
+  padding: 0 4px !important;
 }
 
 /* [ID 5.4.4] 셀 내부 목록(글머리·번호·체크박스) 왼쪽 여백 및 구분선(hr) 간격 고정
@@ -971,7 +1019,18 @@ button.cm-fmt-hl-dot.cm-swatch-green { background-color: #22c55e; }
 button.cm-fmt-hl-dot.cm-swatch-rose { background-color: #f43f5e; }
 
 .cm-popover-editor-host {
+  --font-text-size: 14px;
   --checkbox-size: 15px;
+  --h1-size: 20px;
+  --h2-size: 18px;
+  --h3-size: 16px;
+  --h4-size: 15px;
+  --h5-size: 14px;
+  --h6-size: 13px;
+  --p-spacing: 8px;
+  --heading-spacing: 12px;
+  --code-size: 13px;
+  --list-indent: 22px;
   flex: 1;
   min-height: 0;
   overflow: auto;
