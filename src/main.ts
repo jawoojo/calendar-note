@@ -185,6 +185,9 @@ export default class CalendarMemoPlugin extends Plugin {
         typeof loaded.cachedCountryHolidays === "object"
           ? { ...loaded.cachedCountryHolidays }
           : {},
+      allModeHiddenTabIds: Array.isArray(loaded?.allModeHiddenTabIds)
+        ? loaded.allModeHiddenTabIds
+        : [],
     };
 
     const isAllModeAllowed =
@@ -357,6 +360,8 @@ export default class CalendarMemoPlugin extends Plugin {
   async deleteTab(tabId: string): Promise<void> {
     if (this.settings.tabs.length <= 1) return;
     this.settings.tabs = this.settings.tabs.filter((t) => t.id !== tabId);
+    this.settings.allModeHiddenTabIds =
+      this.settings.allModeHiddenTabIds.filter((id) => id !== tabId);
     delete this.settings.cellColors[tabId];
     if (this.settings.activeTabId === tabId) {
       this.settings.activeTabId = this.settings.tabs[0].id;

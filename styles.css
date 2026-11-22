@@ -516,7 +516,10 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
 .cm-rec-purple { border-left-color: #a855f7; background: rgba(168, 85, 247, 0.12); }
 .cm-rec-gray { border-left-color: #64748b; background: rgba(100, 116, 139, 0.13); }
 
-/* 셀 내부 마크다운 미리보기 */
+/* 셀 내부 마크다운 미리보기
+ * [ID 5.4.2] 셀 내부 스크롤바 초슬림(3px) + 호버 시에만 노출
+ * -> 옵시디언 기본 12px 스크롤바 및 투명 border가 좁은 캘린더 셀 가로 공간을 잡아먹지 않도록 강제 축소함.
+ */
 .cm-cell-preview {
   flex: 1;
   min-height: 0;
@@ -526,10 +529,32 @@ button.cm-color-swatch.cm-swatch-gray, .cm-dot-gray { background-color: #64748b;
   line-height: 1.4;
   color: var(--text-normal);
   word-break: break-word;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.cm-day-cell:hover .cm-cell-preview {
+  scrollbar-color: var(--scrollbar-thumb-bg, rgba(128, 128, 128, 0.35)) transparent;
 }
 
 .cm-cell-preview::-webkit-scrollbar {
-  width: 3px;
+  width: 3px !important;
+  height: 3px !important;
+}
+
+.cm-cell-preview::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.cm-cell-preview::-webkit-scrollbar-thumb {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 999px !important;
+  min-height: 16px !important;
+}
+
+.cm-day-cell:hover .cm-cell-preview::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-bg, rgba(128, 128, 128, 0.35)) !important;
 }
 
 .cm-cell-preview p,
@@ -1089,8 +1114,88 @@ button.cm-fmt-hl-dot.cm-swatch-rose { background-color: #f43f5e; }
 }
 
 /* =========================================================================
- * [ID 5.9] 전체 탭 합쳐보기 모드 셀 블록 스타일
+ * [ID 5.9] 전체 탭 합쳐보기 모드 & 표시 달력 ON/OFF 필터 바
  * ========================================================================= */
+.cm-all-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 12px;
+  background: var(--background-primary-alt, var(--background-secondary));
+  border-bottom: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
+}
+
+.cm-all-filter-bar.is-hidden {
+  display: none;
+}
+
+.cm-all-filter-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+button.cm-all-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+button.cm-all-filter-chip.is-off {
+  opacity: 0.42;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+button.cm-all-filter-chip:hover {
+  opacity: 1;
+  border-color: var(--interactive-accent);
+}
+
+.cm-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--interactive-accent);
+  flex-shrink: 0;
+}
+
+button.cm-all-filter-chip.cm-tab-color-0 .cm-filter-dot { background: #3b82f6; }
+button.cm-all-filter-chip.cm-tab-color-1 .cm-filter-dot { background: #22c55e; }
+button.cm-all-filter-chip.cm-tab-color-2 .cm-filter-dot { background: #f59e0b; }
+button.cm-all-filter-chip.cm-tab-color-3 .cm-filter-dot { background: #a855f7; }
+button.cm-all-filter-chip.cm-tab-color-4 .cm-filter-dot { background: #f43f5e; }
+button.cm-all-filter-chip.cm-tab-color-5 .cm-filter-dot { background: #14b8a6; }
+
+button.cm-all-filter-chip.is-off .cm-filter-dot {
+  background: var(--text-faint);
+}
+
+button.cm-all-filter-reset {
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 5px;
+  color: var(--text-accent);
+  background: transparent;
+  cursor: pointer;
+}
+
+button.cm-all-filter-reset:hover {
+  background: var(--background-modifier-hover);
+}
+
 .cm-tab-item.cm-tab-all {
   font-weight: 700;
 }
@@ -1109,6 +1214,16 @@ button.cm-fmt-hl-dot.cm-swatch-rose { background-color: #f43f5e; }
 .cm-all-tab-block.cm-tab-color-3 { border-left-color: #a855f7; }
 .cm-all-tab-block.cm-tab-color-4 { border-left-color: #f43f5e; }
 .cm-all-tab-block.cm-tab-color-5 { border-left-color: #14b8a6; }
+
+/* [ID 7.2.2] 전체 보기 모드 다중 달력 색상 겹침 시 블록 배경 틴트 (상단 띠 없이 차분하게 표현) */
+.cm-all-tab-block.cm-block-bg-rose { background-color: rgba(244, 63, 94, 0.16); }
+.cm-all-tab-block.cm-block-bg-amber { background-color: rgba(245, 158, 11, 0.17); }
+.cm-all-tab-block.cm-block-bg-yellow { background-color: rgba(234, 179, 8, 0.18); }
+.cm-all-tab-block.cm-block-bg-green { background-color: rgba(34, 197, 94, 0.16); }
+.cm-all-tab-block.cm-block-bg-teal { background-color: rgba(20, 184, 166, 0.16); }
+.cm-all-tab-block.cm-block-bg-blue { background-color: rgba(59, 130, 246, 0.16); }
+.cm-all-tab-block.cm-block-bg-purple { background-color: rgba(168, 85, 247, 0.16); }
+.cm-all-tab-block.cm-block-bg-gray { background-color: rgba(100, 116, 139, 0.17); }
 
 .cm-all-tab-badge {
   display: inline-block;

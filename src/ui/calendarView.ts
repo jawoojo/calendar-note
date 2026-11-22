@@ -123,6 +123,7 @@ export class CalendarMemoView extends ItemView {
   // DOM 레퍼런스
   private rootEl!: HTMLElement;
   private tabBarEl!: HTMLElement;
+  private allFilterBarEl!: HTMLElement;
   private toolbarEl!: HTMLElement;
   private searchBarEl!: HTMLElement;
   private searchInputEl!: HTMLInputElement;
@@ -195,6 +196,14 @@ export class CalendarMemoView extends ItemView {
     );
   }
 
+  /**
+   * [ID 5.9.1] 전체 보기 모드에서 사용자가 켜둔(필터 통과한) 달력 탭 목록만 반환함.
+   */
+  private getVisibleTabsInAllMode(): CalendarTab[] {
+    const hidden = new Set(this.plugin.settings.allModeHiddenTabIds ?? []);
+    return this.plugin.settings.tabs.filter((t) => !hidden.has(t.id));
+  }
+
   getActiveTab(): CalendarTab {
     const found = this.plugin.settings.tabs.find(
       (t) => t.id === this.plugin.settings.activeTabId
@@ -221,8 +230,11 @@ export class CalendarMemoView extends ItemView {
 
     this.rootEl = this.contentEl.createDiv({ cls: "cm-root" });
 
-    // [ID 5.2] 상단 영역: 폴더 탭 바 + 내비게이션/편집 툴바 + 검색 바
+    // [ID 5.2] 상단 영역: 폴더 탭 바 + 전체 보기 달력 필터 바 + 내비게이션/편집 툴바 + 검색 바
     this.tabBarEl = this.rootEl.createDiv({ cls: "cm-tab-bar" });
+    this.allFilterBarEl = this.rootEl.createDiv({
+      cls: "cm-all-filter-bar is-hidden",
+    });
     this.toolbarEl = this.rootEl.createDiv({ cls: "cm-toolbar" });
     this.searchBarEl = this.rootEl.createDiv({ cls: "cm-search-bar is-hidden" });
 
@@ -479,6 +491,83 @@ export class CalendarMemoView extends ItemView {
         new Notice(s.noticeTabAdded(created.name));
       }).open();
     });
+
+    this.renderAllTabsFilterBar();
+  }
+
+  /**
+   * [ID 5.9.1] 전체 보기 모드 전용 달력 ON/OFF 토글 필터 바
+   * -> 전체 달력에서 보고 싶은 달력들만 클릭으로 켜고 끌 수 있으며 설정에 자동 저장됨.
+   */
+  private renderAllTabsFilterBar(): void {
+    if (!this.allFilterBarEl) return;
+    if (!this.isAllTabsMode()) {
+      this.allFilterBarEl.addClass("is-hidden");
+      this.allFilterBarEl.empty();
+      return;
+    }
+
+    const s = this.plugin.t();
+    const hiddenSet = new Set(this.plugin.settings.allModeHiddenTabIds ?? []);
+    this.allFilterBarEl.removeClass("is-hidden");
+    this.allFilterBarEl.empty();
+
+    this.allFilterBarEl.createSpan({
+      cls: "cm-all-filter-label",
+      text: s.allFilterLabel,
+    });
+
+    this.plugin.settings.tabs.forEach((tab, idx) => {
+      const isVisible = !hiddenSet.has(tab.id);
+      const chip = this.allFilterBarEl.createEl("button", {
+        cls: `clickable-icon cm-all-filter-chip cm-tab-color-${idx % 6} ${
+          isVisible ? "is-on" : "is-off"
+        }`,
+        attr: {
+          type: "button",
+          title: tab.folderPath || "(root)",
+        },
+      });
+      chip.createSpan({
+        cls: "cm-filter-dot",
+      });
+      chip.createSpan({ text: tab.name });
+      chip.addEventListener("click", async () => {
+        const list = this.plugin.settings.allModeHiddenTabIds ?? [];
+        const existingIdx = list.indexOf(tab.id);
+        if (existingIdx >= 0) {
+          list.splice(existingIdx, 1);
+        } else {
+          list.push(tab.id);
+        }
+        this.plugin.settings.allModeHiddenTabIds = list;
+        await this.plugin.saveSettings();
+        this.renderAllTabsFilterBar();
+        this.reloadAllRenderedCells();
+        if (this.searchQuery) {
+          void this.runSearch(this.searchQuery, false);
+        }
+        this.gridScrollEl.focus({ preventScroll: true });
+      });
+    });
+
+    if (hiddenSet.size > 0) {
+      const showAllBtn = this.allFilterBarEl.createEl("button", {
+        cls: "clickable-icon cm-all-filter-reset",
+        text: s.allFilterShowAll,
+        attr: { type: "button" },
+      });
+      showAllBtn.addEventListener("click", async () => {
+        this.plugin.settings.allModeHiddenTabIds = [];
+        await this.plugin.saveSettings();
+        this.renderAllTabsFilterBar();
+        this.reloadAllRenderedCells();
+        if (this.searchQuery) {
+          void this.runSearch(this.searchQuery, false);
+        }
+        this.gridScrollEl.focus({ preventScroll: true });
+      });
+    }
   }
 
   private openTabEditModal(tab: CalendarTab): void {
@@ -622,9 +711,14 @@ export class CalendarMemoView extends ItemView {
       } else {
         swatchBtn.style.backgroundColor = preset.swatch;
       }
-      swatchBtn.addEventListener("click", () => {
-        void this.applyColorToSelection(preset.id);
-        this.gridScrollEl.focus({ preventScroll: true });
+      swatchBtn.addEventListener("click", (e) => {
+        if (this.isAllTabsMode()) {
+          // [ID 7.2.2] 전체 보기 모드에서는 마지막 탭을 몰래 수정하지 않고 대상 달력 선택 메뉴 표시
+          this.showColorTargetMenu(e, preset.id);
+        } else {
+          void this.applyColorToTabs([this.getActiveTab().id], preset.id);
+          this.gridScrollEl.focus({ preventScroll: true });
+        }
       });
     }
 
@@ -793,7 +887,7 @@ export class CalendarMemoView extends ItemView {
     }
 
     const tabsToSearch = this.isAllTabsMode()
-      ? this.plugin.settings.tabs
+      ? this.getVisibleTabsInAllMode()
       : [this.getActiveTab()];
     const matches = await this.plugin.vaultSync.searchNotesByQuery(
       tabsToSearch,
@@ -1082,14 +1176,6 @@ export class CalendarMemoView extends ItemView {
       this.plugin.settings.showAnniversaries
     );
 
-    // 셀 배경색 클래스 적용 (전체 보기 모드에서는 배경색이 지정된 첫 탭의 색 표시)
-    const colorTabId = allMode
-      ? this.plugin.settings.tabs.find(
-          (t) => this.plugin.settings.cellColors[t.id]?.[dateKey]
-        )?.id ?? activeTab.id
-      : activeTab.id;
-    this.applyCellColorClass(cellEl, colorTabId, dateKey);
-
     cellEl.classList.toggle("is-holiday", meta.isHoliday);
 
     cellEl.empty();
@@ -1127,13 +1213,21 @@ export class CalendarMemoView extends ItemView {
       });
     }
 
-    // 2) 반복 일정 오버레이 영역
+    // 2) 반복 일정 오버레이 영역 (전체 보기 모드에서는 켜둔 달력의 탭 전용 일정 + 공통 일정만 표시)
     const recurringScopeTabId = allMode ? ALL_TABS_ID : activeTab.id;
+    const visibleTabIds = allMode
+      ? new Set(this.getVisibleTabsInAllMode().map((t) => t.id))
+      : null;
     const recurringList = getRecurringEventsForDate(
       this.plugin.settings.recurringEvents,
       dateKey,
       recurringScopeTabId,
       (dk) => this.plugin.koreanCalendar.isBusinessDay(dk)
+    ).filter(
+      (item) =>
+        !visibleTabIds ||
+        item.event.scope === "all" ||
+        (item.event.tabId !== undefined && visibleTabIds.has(item.event.tabId))
     );
 
     if (recurringList.length > 0) {
@@ -1206,23 +1300,58 @@ export class CalendarMemoView extends ItemView {
 
     // 3) 마크다운 메모 미리보기 컨테이너 (markdown-rendered 추가로 읽기 뷰 스니펫·플러그인 스타일 호환)
     cellEl.createDiv({ cls: "cm-cell-preview markdown-rendered" });
+    this.updateCellColorVisuals(cellEl, dateKey);
     void this.refreshCellContent(dateKey, cellEl);
   }
 
-  private applyCellColorClass(
-    cellEl: HTMLElement,
-    tabId: string,
-    dateKey: DateKey
-  ): void {
+  /**
+   * [ID 7.2.2] 셀 배경색 시각 렌더링 (상단 띠 없이 깔끔하게 표시)
+   * -> 전체 보기에서 색칠된 달력이 1개면 셀 전체 배경으로, 2개 이상이면 셀 상단 띠를 띄우지 않고
+   *    내부 개별 달력 메모 블록 배경 틴트로만 차분하게 구분함.
+   */
+  private updateCellColorVisuals(cellEl: HTMLElement, dateKey: DateKey): void {
     for (const preset of CELL_COLOR_PRESETS) {
       if (preset.id) {
         cellEl.classList.remove(`cm-bg-${preset.id}`);
       }
     }
-    const colorId = this.plugin.settings.cellColors[tabId]?.[dateKey];
-    if (colorId) {
-      cellEl.classList.add(`cm-bg-${colorId}`);
+
+    const allMode = this.isAllTabsMode();
+    if (!allMode) {
+      const colorId =
+        this.plugin.settings.cellColors[this.getActiveTab().id]?.[dateKey];
+      if (colorId) {
+        cellEl.classList.add(`cm-bg-${colorId}`);
+      }
+      return;
     }
+
+    const visibleAllTabs = this.getVisibleTabsInAllMode();
+    const coloredTabs: Array<{ tab: CalendarTab; colorId: string }> = [];
+    for (const tab of visibleAllTabs) {
+      const colorId = this.plugin.settings.cellColors[tab.id]?.[dateKey];
+      if (colorId) {
+        coloredTabs.push({ tab, colorId });
+      }
+    }
+
+    if (coloredTabs.length === 1) {
+      cellEl.classList.add(`cm-bg-${coloredTabs[0].colorId}`);
+    }
+
+    // 전체 보기 메모 블록들의 개별 배경 틴트 동기화 (2개 이상 색 겹침 시 블록 단위로 깔끔히 표현)
+    const blocks = cellEl.querySelectorAll<HTMLElement>(".cm-all-tab-block");
+    blocks.forEach((block) => {
+      const tid = block.dataset.tabId;
+      if (!tid) return;
+      for (const preset of CELL_COLOR_PRESETS) {
+        if (preset.id) block.classList.remove(`cm-block-bg-${preset.id}`);
+      }
+      const tabColor = this.plugin.settings.cellColors[tid]?.[dateKey];
+      if (tabColor && coloredTabs.length >= 2) {
+        block.classList.add(`cm-block-bg-${tabColor}`);
+      }
+    });
   }
 
   /**
@@ -1240,13 +1369,16 @@ export class CalendarMemoView extends ItemView {
 
     const allMode = this.isAllTabsMode();
     const tabsToRender = allMode
-      ? this.plugin.settings.tabs
+      ? this.getVisibleTabsInAllMode()
       : [this.getActiveTab()];
 
     const entries = await Promise.all(
-      tabsToRender.map(async (tab, idx) => ({
+      tabsToRender.map(async (tab) => ({
         tab,
-        idx,
+        idx: Math.max(
+          0,
+          this.plugin.settings.tabs.findIndex((t) => t.id === tab.id)
+        ),
         content: await this.plugin.vaultSync.readMemo(tab, dateKey),
       }))
     );
@@ -1272,10 +1404,24 @@ export class CalendarMemoView extends ItemView {
     comp.load();
     this.cellComponents.set(dateKey, comp);
 
+    const coloredCountInAll = allMode
+      ? tabsToRender.filter((t) =>
+          Boolean(this.plugin.settings.cellColors[t.id]?.[dateKey])
+        ).length
+      : 0;
+
     for (const item of nonEmpty) {
+      const tabColorId = allMode
+        ? this.plugin.settings.cellColors[item.tab.id]?.[dateKey] ?? ""
+        : "";
+      const blockColorCls =
+        allMode && coloredCountInAll >= 2 && tabColorId
+          ? ` cm-block-bg-${tabColorId}`
+          : "";
       const targetContainer = allMode
         ? previewEl.createDiv({
-            cls: `cm-all-tab-block cm-tab-color-${item.idx % 6}`,
+            cls: `cm-all-tab-block cm-tab-color-${item.idx % 6}${blockColorCls}`,
+            attr: { "data-tab-id": item.tab.id },
           })
         : previewEl;
 
@@ -1924,16 +2070,11 @@ export class CalendarMemoView extends ItemView {
 
     if (colorDirty) {
       await this.plugin.saveSettings();
-      // 변경된 날짜 셀 배경색 즉시 반영
       for (const dateKey of dateKeys) {
         const cellEl = this.cellElements.get(dateKey);
-        if (!cellEl) continue;
-        const displayTabId = allMode
-          ? this.plugin.settings.tabs.find(
-              (t) => this.plugin.settings.cellColors[t.id]?.[dateKey]
-            )?.id ?? activeTabId
-          : activeTabId;
-        this.applyCellColorClass(cellEl, displayTabId, dateKey);
+        if (cellEl) {
+          this.updateCellColorVisuals(cellEl, dateKey);
+        }
       }
     }
 
@@ -2201,42 +2342,96 @@ export class CalendarMemoView extends ItemView {
     }
   }
 
-  private async applyColorToSelection(colorId: string): Promise<void> {
-    const activeTab = this.getActiveTab();
-    const selected = getSelectedCells(this.selection, this.originWeekStart);
+  /**
+   * [ID 7.2.2] 전체 보기 모드에서 툴바 색상 클릭 시 어느 달력에 칠할지 선택하는 팝업 메뉴
+   */
+  private showColorTargetMenu(e: MouseEvent, colorId: string): void {
+    const s = this.plugin.t();
+    const colorLabel = s.colorLabels[colorId] ?? colorId;
+    const menu = new Menu();
 
-    if (!this.plugin.settings.cellColors[activeTab.id]) {
-      this.plugin.settings.cellColors[activeTab.id] = {};
+    menu.addItem((item) =>
+      item
+        .setTitle(
+          s.lang === "en"
+            ? `Apply "${colorLabel}" to ALL calendars`
+            : `모든 달력에 "${colorLabel}" 적용`
+        )
+        .setIcon("layers")
+        .onClick(() => {
+          void this.applyColorToTabs(
+            this.plugin.settings.tabs.map((t) => t.id),
+            colorId
+          );
+          this.gridScrollEl.focus({ preventScroll: true });
+        })
+    );
+
+    menu.addSeparator();
+
+    for (const tab of this.plugin.settings.tabs) {
+      menu.addItem((item) =>
+        item
+          .setTitle(
+            s.lang === "en"
+              ? `${tab.name} — ${colorLabel}`
+              : `${tab.name} 달력에 "${colorLabel}"`
+          )
+          .setIcon(colorId ? "palette" : "eraser")
+          .onClick(() => {
+            void this.applyColorToTabs([tab.id], colorId);
+            this.gridScrollEl.focus({ preventScroll: true });
+          })
+      );
     }
-    const tabColors = this.plugin.settings.cellColors[activeTab.id];
+
+    menu.showAtMouseEvent(e);
+  }
+
+  private async applyColorToTabs(
+    targetTabIds: string[],
+    colorId: string
+  ): Promise<void> {
+    const selected = getSelectedCells(this.selection, this.originWeekStart);
     const changes: HistoryChange[] = [];
+    const touchedDates = new Set<DateKey>();
 
-    for (const cell of selected) {
-      const before = tabColors[cell.dateKey] ?? "";
-      if (before === colorId) continue;
-
-      changes.push({
-        type: "color",
-        tabId: activeTab.id,
-        dateKey: cell.dateKey,
-        before,
-        after: colorId,
-      });
-
-      if (colorId) {
-        tabColors[cell.dateKey] = colorId;
-      } else {
-        delete tabColors[cell.dateKey];
+    for (const tabId of targetTabIds) {
+      if (!this.plugin.settings.cellColors[tabId]) {
+        this.plugin.settings.cellColors[tabId] = {};
       }
+      const tabColors = this.plugin.settings.cellColors[tabId];
 
-      const cellEl = this.cellElements.get(cell.dateKey);
+      for (const cell of selected) {
+        const before = tabColors[cell.dateKey] ?? "";
+        if (before === colorId) continue;
+
+        changes.push({
+          type: "color",
+          tabId,
+          dateKey: cell.dateKey,
+          before,
+          after: colorId,
+        });
+
+        if (colorId) {
+          tabColors[cell.dateKey] = colorId;
+        } else {
+          delete tabColors[cell.dateKey];
+        }
+        touchedDates.add(cell.dateKey);
+      }
+    }
+
+    for (const dateKey of touchedDates) {
+      const cellEl = this.cellElements.get(dateKey);
       if (cellEl) {
-        this.applyCellColorClass(cellEl, activeTab.id, cell.dateKey);
+        this.updateCellColorVisuals(cellEl, dateKey);
       }
     }
 
     if (changes.length > 0) {
-      this.undoHistory.push({ label: "배경색 변경", changes });
+      this.undoHistory.push({ label: this.plugin.t().ctxBgColorPrefix, changes });
       this.updateUndoRedoButtons();
       await this.plugin.saveSettings();
     }
@@ -2282,10 +2477,10 @@ export class CalendarMemoView extends ItemView {
           delete this.plugin.settings.cellColors[change.tabId][change.dateKey];
         }
         colorDirty = true;
-        if (change.tabId === activeTabId) {
+        if (this.isAllTabsMode() || change.tabId === activeTabId) {
           const cellEl = this.cellElements.get(change.dateKey);
           if (cellEl) {
-            this.applyCellColorClass(cellEl, activeTabId, change.dateKey);
+            this.updateCellColorVisuals(cellEl, change.dateKey);
           }
         }
       }
@@ -2535,14 +2730,20 @@ export class CalendarMemoView extends ItemView {
 
     menu.addSeparator();
 
-    // 배경색 빠른 지정
+    // 배경색 빠른 지정 (전체 보기 모드에서는 대상 달력 선택 메뉴 표시)
     for (const preset of CELL_COLOR_PRESETS) {
       const label = s.colorLabels[preset.id] ?? preset.label;
       menu.addItem((item) =>
         item
           .setTitle(`${s.ctxBgColorPrefix}: ${label}`)
           .setIcon(preset.id ? "palette" : "eraser")
-          .onClick(() => void this.applyColorToSelection(preset.id))
+          .onClick(() => {
+            if (this.isAllTabsMode()) {
+              this.showColorTargetMenu(e, preset.id);
+            } else {
+              void this.applyColorToTabs([activeTab.id], preset.id);
+            }
+          })
       );
     }
 

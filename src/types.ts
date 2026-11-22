@@ -119,6 +119,8 @@ export interface CalendarMemoSettings {
   useLocalHolidayName: boolean;
   /** 해외 공휴일 로컬 캐시: cachedCountryHolidays[countryCode][year] */
   cachedCountryHolidays: Record<string, Record<string, CachedHolidayEntry[]>>;
+  /** 전체 보기 모드에서 숨길 폴더 탭 ID 목록 (비어 있으면 모든 탭 표시) */
+  allModeHiddenTabIds: string[];
   /** 한 화면(뷰포트)에 표시할 주(Row) 수 */
   visibleWeeksPerViewport: number;
   /** 편집 팝오버 크기 설정 (소/중/대 프리셋 또는 드래그 커스텀 크기) */
@@ -172,6 +174,7 @@ export const DEFAULT_SETTINGS: CalendarMemoSettings = {
   holidayCountry: "KR",
   useLocalHolidayName: true,
   cachedCountryHolidays: {},
+  allModeHiddenTabIds: [],
   visibleWeeksPerViewport: 5,
   popoverSize: {
     preset: "medium",

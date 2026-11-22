@@ -37,6 +37,8 @@ export interface UiStrings {
   // 탭 바 & 툴바
   allTabsLabel: string;
   allTabsTooltip: string;
+  allFilterLabel: string;
+  allFilterShowAll: string;
   addFolderBtn: string;
   addFolderAria: string;
   editTabAria: string;
@@ -186,6 +188,8 @@ const KO_STRINGS: UiStrings = {
     `${y}년 ${m}월 ${d}일 (${["일", "월", "화", "수", "목", "금", "토"][dow]})`,
   allTabsLabel: "전체",
   allTabsTooltip: "모든 폴더 탭의 메모를 한 화면에 합쳐 보기",
+  allFilterLabel: "표시 달력",
+  allFilterShowAll: "모두 켜기",
   addFolderBtn: "폴더 추가",
   addFolderAria: "새 폴더 탭 추가",
   editTabAria: "탭 설정 편집",
@@ -332,6 +336,8 @@ const EN_STRINGS: UiStrings = {
     `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dow]}, ${EN_MONTHS_SHORT[m - 1]} ${d}, ${y}`,
   allTabsLabel: "All",
   allTabsTooltip: "Show memos from all folder tabs combined",
+  allFilterLabel: "Calendars",
+  allFilterShowAll: "Show All",
   addFolderBtn: "Add Folder",
   addFolderAria: "Add new folder tab",
   editTabAria: "Edit tab settings",
