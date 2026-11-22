@@ -324,13 +324,24 @@ export class CalendarPopoverEditor {
   }
 
   /**
-   * [ID 6.4] 셀 기준 팝오버 위치 및 저장된 크기 산출 (소/중/대/커스텀 지원 + 화면 밖 클램핑)
+   * [ID 6.4] 셀 기준 팝오버 위치 및 저장된 크기 산출 (소/중/대/전체화면/커스텀 지원 + 화면 밖 클램핑)
    */
   private positionPopover(popoverEl: HTMLElement, anchorRect: DOMRect): void {
     const margin = POPOVER_VIEWPORT_MARGIN;
     const maxW = Math.max(POPOVER_MIN_WIDTH, window.innerWidth - margin * 2);
     const maxH = Math.max(POPOVER_MIN_HEIGHT, window.innerHeight - margin * 2);
 
+    if (this.currentSize.preset === "fullscreen") {
+      popoverEl.style.left = `${margin}px`;
+      popoverEl.style.top = `${margin}px`;
+      popoverEl.style.width = `${Math.round(maxW)}px`;
+      popoverEl.style.height = `${Math.round(maxH)}px`;
+      popoverEl.classList.add("is-fullscreen");
+      popoverEl.classList.toggle("is-compact", maxW < 430);
+      return;
+    }
+
+    popoverEl.classList.remove("is-fullscreen");
     const baseWidth =
       this.currentSize.preset !== "custom"
         ? POPOVER_SIZE_PRESETS[this.currentSize.preset].width
@@ -358,25 +369,42 @@ export class CalendarPopoverEditor {
   }
 
   /**
-   * [ID 6.6.2] 소/중/대 프리셋 클릭 시 중심점을 유지하며 크기 전환 및 설정 저장
+   * [ID 6.6.2] 소/중/대/전체화면 프리셋 클릭 시 크기 전환 및 설정 저장
    */
   private applySizePreset(preset: Exclude<PopoverSizePreset, "custom">): void {
     if (!this.popoverEl) return;
     const margin = POPOVER_VIEWPORT_MARGIN;
-    const target = POPOVER_SIZE_PRESETS[preset];
     const maxW = Math.max(POPOVER_MIN_WIDTH, window.innerWidth - margin * 2);
     const maxH = Math.max(POPOVER_MIN_HEIGHT, window.innerHeight - margin * 2);
-    const nextW = Math.min(target.width, maxW);
-    const nextH = Math.min(target.height, maxH);
 
-    const rect = this.popoverEl.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
+    let nextW: number;
+    let nextH: number;
+    let left: number;
+    let top: number;
 
-    let left = centerX - nextW / 2;
-    let top = centerY - nextH / 2;
-    left = Math.max(margin, Math.min(left, window.innerWidth - nextW - margin));
-    top = Math.max(margin, Math.min(top, window.innerHeight - nextH - margin));
+    if (preset === "fullscreen") {
+      nextW = maxW;
+      nextH = maxH;
+      left = margin;
+      top = margin;
+      this.popoverEl.classList.add("is-fullscreen");
+    } else {
+      const target = POPOVER_SIZE_PRESETS[preset];
+      nextW = Math.min(target.width, maxW);
+      nextH = Math.min(target.height, maxH);
+      const rect = this.popoverEl.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      left = Math.max(
+        margin,
+        Math.min(centerX - nextW / 2, window.innerWidth - nextW - margin)
+      );
+      top = Math.max(
+        margin,
+        Math.min(centerY - nextH / 2, window.innerHeight - nextH - margin)
+      );
+      this.popoverEl.classList.remove("is-fullscreen");
+    }
 
     this.popoverEl.style.left = `${Math.round(left)}px`;
     this.popoverEl.style.top = `${Math.round(top)}px`;
@@ -576,7 +604,7 @@ export class CalendarPopoverEditor {
 
     const actions = header.createDiv({ cls: "cm-popover-actions" });
 
-    // [ID 6.6] 소 / 중 / 대 크기 프리셋 전환 버튼 그룹
+    // [ID 6.6] 소 / 중 / 대 / 전체화면 크기 프리셋 전환 버튼 그룹
     const sizeGroup = actions.createDiv({
       cls: "cm-popover-size-group",
     });
@@ -588,15 +616,19 @@ export class CalendarPopoverEditor {
       { key: "small", label: s.sizeSmall },
       { key: "medium", label: s.sizeMedium },
       { key: "large", label: s.sizeLarge },
+      { key: "fullscreen", label: s.sizeFullscreen },
     ];
     for (const p of presets) {
-      const cfg = POPOVER_SIZE_PRESETS[p.key];
+      const ariaSize =
+        p.key === "fullscreen"
+          ? p.label
+          : `${p.label} (${POPOVER_SIZE_PRESETS[p.key].width}x${POPOVER_SIZE_PRESETS[p.key].height})`;
       const btn = sizeGroup.createEl("button", {
         cls: "clickable-icon cm-popover-size-btn",
         text: p.label,
         attr: {
           type: "button",
-          "aria-label": `${p.label} (${cfg.width}x${cfg.height})`,
+          "aria-label": ariaSize,
         },
       });
       btn.addEventListener("click", (e) => {

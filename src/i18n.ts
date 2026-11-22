@@ -80,6 +80,7 @@ export interface UiStrings {
   sizeSmall: string;
   sizeMedium: string;
   sizeLarge: string;
+  sizeFullscreen: string;
   saveHintMac: string;
   saveHintWin: string;
   applyHintMac: string;
@@ -238,6 +239,7 @@ const KO_STRINGS: UiStrings = {
   sizeSmall: "소",
   sizeMedium: "중",
   sizeLarge: "대",
+  sizeFullscreen: "전체",
   saveHintMac: "⌘+Enter 저장",
   saveHintWin: "Ctrl+Enter 저장",
   applyHintMac: "⌘+Enter 적용 · 바깥 클릭 취소",
@@ -386,6 +388,7 @@ const EN_STRINGS: UiStrings = {
   sizeSmall: "S",
   sizeMedium: "M",
   sizeLarge: "L",
+  sizeFullscreen: "Full",
   saveHintMac: "⌘+Enter Save",
   saveHintWin: "Ctrl+Enter Save",
   applyHintMac: "⌘+Enter Apply · Click outside to cancel",

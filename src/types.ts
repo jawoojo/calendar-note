@@ -16,7 +16,12 @@ export type RecurringFrequency =
   | "yearly"
   | "businessDay";
 
-export type PopoverSizePreset = "small" | "medium" | "large" | "custom";
+export type PopoverSizePreset =
+  | "small"
+  | "medium"
+  | "large"
+  | "fullscreen"
+  | "custom";
 
 export interface PopoverSizeConfig {
   preset: PopoverSizePreset;
@@ -24,10 +29,10 @@ export interface PopoverSizeConfig {
   height: number;
 }
 
-// [ID 6.6] 편집 팝오버 소/중/대 크기 프리셋 정의
+// [ID 6.6] 편집 팝오버 소/중/대/전체화면 크기 프리셋 정의
 // -> 사용자가 클릭 한 번으로 전환하거나 드래그로 커스텀 조절한 크기를 data.json에 영속화함.
 export const POPOVER_SIZE_PRESETS: Record<
-  Exclude<PopoverSizePreset, "custom">,
+  Exclude<PopoverSizePreset, "custom" | "fullscreen">,
   { label: string; width: number; height: number }
 > = {
   small: { label: "소", width: 360, height: 260 },
