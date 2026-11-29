@@ -272,9 +272,11 @@ export class CalendarMemoView extends ItemView {
       true
     );
 
-    // [ID 5.8.1] 전역 window 캡처 단계에서 Ctrl/Cmd+F 찾기 토글 및 ESC 찾기 닫기 처리
+    // [ID 5.8.1] 전역 window 캡처 단계에서 Ctrl/Cmd+F 찾기 토글 및 ESC 처리
     // -> 옵시디언 기본 Cmd/Ctrl+F(현재 파일 검색)와 한글 IME(e.key === 'ㄹ')보다 먼저 가로채고,
     //    그리드에 포커스가 있을 때도 ESC 한 번으로 찾기 모드를 깔끔하게 종료함.
+    // -> [ID 5.8.2] CalendarMemoView는 navigation=false 뷰라 검색창이 닫힌 상태에서 ESC가 옵시디언 코어(app.js)로
+    //    흘러가면 직전 navigation=true 탭(폴더 보드·일반 노트)으로 강제 전환되므로, 오버레이가 없을 때 ESC를 소비해 현재 탭을 유지함.
     this.windowKeydownHandler = (e: KeyboardEvent) => {
       if (this.app.workspace.getActiveViewOfType(CalendarMemoView) !== this) {
         return;
@@ -282,7 +284,7 @@ export class CalendarMemoView extends ItemView {
       if (this.hasAnyPopoverOpen()) return;
       if (
         document.querySelector(
-          ".modal-container, .prompt, .suggestion-container, .menu"
+          ".modal-container, .prompt, .suggestion-container, .menu, .popover.hover-popover"
         )
       ) {
         return;
@@ -304,11 +306,20 @@ export class CalendarMemoView extends ItemView {
         return;
       }
 
-      const isEsc = e.key === "Escape" || e.code === "Escape";
-      if (isEsc && !this.searchBarEl.hasClass("is-hidden")) {
+      const isEsc =
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !e.isComposing &&
+        e.keyCode !== 229 &&
+        (e.key === "Escape" || e.code === "Escape");
+      if (isEsc) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.closeSearchBar();
+        if (!this.searchBarEl.hasClass("is-hidden")) {
+          this.closeSearchBar();
+        }
       }
     };
     window.addEventListener("keydown", this.windowKeydownHandler, true);
