@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   buildNotePath,
+  buildPeriodicNotePath,
   coordToDateKey,
   dateKeyToCoord,
   diffDays,
   getWeekStart,
   parseNotePathToDateKey,
   parseObsidianUriToFilePath,
+  parsePeriodicNotePath,
   remapTabFolderPath,
+  toMonthKey,
+  toYearKey,
 } from "../src/calendar/dateUtils";
 import { KoreanCalendarService } from "../src/calendar/koreanCalendar";
 import {
@@ -438,6 +442,53 @@ describe("Carry-over incomplete tasks, All-tabs recurring, and i18n", () => {
     expect(getStrings("ko").todayBtn).toBe("오늘");
     expect(getStrings("en").todayBtn).toBe("Today");
     expect(getStrings("en").formatYearMonth(2026, 11)).toBe("Nov 2026");
+    expect(getStrings("ko").monthlyBtn).toBe("월간");
+    expect(getStrings("ko").yearlyBtn).toBe("연간");
+    expect(getStrings("en").formatMonthlyPopoverTitle(2026, 11)).toBe(
+      "Nov 2026 · Monthly"
+    );
+  });
+
+  it("builds and parses per-tab Monthly/Yearly subfolder note paths without daily collision", () => {
+    expect(toMonthKey("2026-11-30")).toBe("2026-11");
+    expect(toYearKey("2026-11-30")).toBe("2026");
+
+    const mPath = buildPeriodicNotePath("업무", "monthly", "2026-11");
+    const yPath = buildPeriodicNotePath("업무", "yearly", "2026");
+    expect(mPath).toBe("업무/Monthly/2026-11.md");
+    expect(yPath).toBe("업무/Yearly/2026.md");
+    expect(buildPeriodicNotePath("", "monthly", "2026-01")).toBe(
+      "Monthly/2026-01.md"
+    );
+
+    expect(parsePeriodicNotePath(mPath, "업무")).toEqual({
+      kind: "monthly",
+      periodKey: "2026-11",
+    });
+    expect(parsePeriodicNotePath(yPath, "업무")).toEqual({
+      kind: "yearly",
+      periodKey: "2026",
+    });
+    // 일간 노트로 오인식되지 않아야 함
+    expect(parseNotePathToDateKey(mPath, "업무", "YYYY-MM-DD")).toBeNull();
+    expect(parseNotePathToDateKey(yPath, "업무", "YYYY-MM-DD")).toBeNull();
+    // 유효하지 않은 월(13월)은 무시
+    expect(parsePeriodicNotePath("업무/Monthly/2026-13.md", "업무")).toBeNull();
+
+    // 커스텀 월간·연간 폴더 지정 (다른 달력/Periodic Notes 폴더 연동 및 일간 동일 폴더 공존)
+    const customM = buildPeriodicNotePath("Daily", "monthly", "2026-11", "Periodic/월간");
+    const customY = buildPeriodicNotePath("Daily", "yearly", "2026", "Daily");
+    expect(customM).toBe("Periodic/월간/2026-11.md");
+    expect(customY).toBe("Daily/2026.md");
+    expect(
+      parsePeriodicNotePath(customM, "Daily", "Periodic/월간", "Daily")
+    ).toEqual({ kind: "monthly", periodKey: "2026-11" });
+    expect(
+      parsePeriodicNotePath(customY, "Daily", "Periodic/월간", "Daily")
+    ).toEqual({ kind: "yearly", periodKey: "2026" });
+    expect(
+      parsePeriodicNotePath("Daily/2026-11-30.md", "Daily", "Daily", "Daily")
+    ).toBeNull();
   });
 });
 

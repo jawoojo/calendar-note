@@ -1086,6 +1086,8 @@ button.cm-fmt-hl-dot.cm-swatch-rose { background-color: #f43f5e; }
   margin-bottom: 12px;
   font-family: var(--font-monospace);
   word-break: break-all;
+  white-space: pre-line;
+  line-height: 1.5;
 }
 
 .cm-modal-footer {

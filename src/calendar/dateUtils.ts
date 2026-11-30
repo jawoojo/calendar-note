@@ -1,4 +1,4 @@
-import { DateKey } from "../types";
+import { DateKey, PeriodicNoteKind } from "../types";
 
 // [ID 2.1] 로컬 타임존 안전 날짜 연산 및 그리드 좌표 변환 유틸리티
 // -> UTC 변환(toISOString) 시 KST(+09:00)에서 하루 밀리는 버그를 원천 차단하기 위해 순수 로컬 정수 연산만 사용함.
@@ -373,5 +373,92 @@ export function parseNotePathToDateKey(
   }
 
   return parseFormattedDateFallback(relativeNoExt, fmt);
+}
+
+// [ID 4.8] 탭별 하위 폴더(또는 사용자 지정 폴더) 기반 월간(YYYY-MM.md)·연간(YYYY.md) 경로 생성 및 역파싱
+// -> [ID 4.8.1] 다른 캘린더/Periodic Notes 폴더와 연동할 수 있도록 커스텀 폴더 지정 시 해당 폴더에 직접 저장하며,
+//    미지정 시 일간 파일 목록을 오염시키지 않도록 탭 폴더 하위의 Monthly/·Yearly/를 자동 사용함.
+export function toMonthKey(dateKey: DateKey): string {
+  const { year, month } = parseDateKey(dateKey);
+  return `${String(year).padStart(4, "0")}-${pad2(month)}`;
+}
+
+export function toYearKey(dateKey: DateKey): string {
+  const { year } = parseDateKey(dateKey);
+  return String(year).padStart(4, "0");
+}
+
+export function resolvePeriodicFolderPath(
+  tabFolderPath: string,
+  kind: PeriodicNoteKind,
+  customFolderPath?: string
+): string {
+  const custom = normalizeFolderPath(customFolderPath ?? "");
+  if (custom) return custom;
+  const base = normalizeFolderPath(tabFolderPath);
+  const subDir = kind === "monthly" ? "Monthly" : "Yearly";
+  return base ? `${base}/${subDir}` : subDir;
+}
+
+export function buildPeriodicNotePath(
+  folderPath: string,
+  kind: PeriodicNoteKind,
+  periodKey: string,
+  customFolderPath?: string
+): string {
+  const targetFolder = resolvePeriodicFolderPath(
+    folderPath,
+    kind,
+    customFolderPath
+  );
+  return targetFolder ? `${targetFolder}/${periodKey}.md` : `${periodKey}.md`;
+}
+
+export function parsePeriodicNotePath(
+  filePath: string,
+  folderPath: string,
+  monthlyFolderPath?: string,
+  yearlyFolderPath?: string
+): { kind: PeriodicNoteKind; periodKey: string } | null {
+  const normalizedFile = filePath.replace(/\\/g, "/");
+  if (!normalizedFile.endsWith(".md")) return null;
+
+  const matchInFolder = (
+    targetFolder: string,
+    regex: RegExp
+  ): RegExpMatchArray | null => {
+    let relative = normalizedFile;
+    if (targetFolder) {
+      const prefix = `${targetFolder}/`;
+      if (!normalizedFile.startsWith(prefix)) return null;
+      relative = normalizedFile.slice(prefix.length);
+    }
+    return relative.match(regex);
+  };
+
+  const mFolder = resolvePeriodicFolderPath(
+    folderPath,
+    "monthly",
+    monthlyFolderPath
+  );
+  const monthMatch = matchInFolder(mFolder, /^(\d{4})-(\d{2})\.md$/);
+  if (monthMatch) {
+    const m = Number(monthMatch[2]);
+    if (m >= 1 && m <= 12) {
+      return { kind: "monthly", periodKey: `${monthMatch[1]}-${monthMatch[2]}` };
+    }
+  }
+
+  const yFolder = resolvePeriodicFolderPath(
+    folderPath,
+    "yearly",
+    yearlyFolderPath
+  );
+  const yearMatch = matchInFolder(yFolder, /^(\d{4})\.md$/);
+  if (yearMatch) {
+    return { kind: "yearly", periodKey: yearMatch[1] };
+  }
+
+  return null;
 }
 

@@ -46,6 +46,12 @@ export interface UiStrings {
   nextMonthAria: string;
   todayBtn: string;
   todayTooltip: string;
+  monthlyBtn: string;
+  yearlyBtn: string;
+  formatMonthlyTooltip: (year: number, month: number) => string;
+  formatYearlyTooltip: (year: number) => string;
+  formatMonthlyPopoverTitle: (year: number, month: number) => string;
+  formatYearlyPopoverTitle: (year: number) => string;
   searchPlaceholder: string;
   searchTooltip: string;
   searchNoMatches: string;
@@ -198,6 +204,12 @@ const KO_STRINGS: UiStrings = {
   nextMonthAria: "다음 달",
   todayBtn: "오늘",
   todayTooltip: "오늘 날짜로 이동 (T)",
+  monthlyBtn: "월간",
+  yearlyBtn: "연간",
+  formatMonthlyTooltip: (y, m) => `${y}년 ${m}월 월간 메모 열기`,
+  formatYearlyTooltip: (y) => `${y}년 연간 메모 열기`,
+  formatMonthlyPopoverTitle: (y, m) => `${y}년 ${m}월 월간 메모`,
+  formatYearlyPopoverTitle: (y) => `${y}년 연간 메모`,
   searchPlaceholder: "메모 검색... (Enter 다음 · Esc 닫기)",
   searchTooltip: "캘린더 메모 검색 (Cmd/Ctrl + F)",
   searchNoMatches: "결과 없음",
@@ -240,8 +252,8 @@ const KO_STRINGS: UiStrings = {
   sizeMedium: "중",
   sizeLarge: "대",
   sizeFullscreen: "전체",
-  saveHintMac: "⌘+Enter 저장",
-  saveHintWin: "Ctrl+Enter 저장",
+  saveHintMac: "⌘+Enter 저장 · Esc 취소",
+  saveHintWin: "Ctrl+Enter 저장 · Esc 취소",
   applyHintMac: "⌘+Enter 적용 · 바깥 클릭 취소",
   applyHintWin: "Ctrl+Enter 적용 · 바깥 클릭 취소",
   openInTabAria: "노트 탭으로 열기",
@@ -347,6 +359,14 @@ const EN_STRINGS: UiStrings = {
   nextMonthAria: "Next month",
   todayBtn: "Today",
   todayTooltip: "Jump to today (T)",
+  monthlyBtn: "Monthly",
+  yearlyBtn: "Yearly",
+  formatMonthlyTooltip: (y, m) =>
+    `Open monthly memo for ${EN_MONTHS_SHORT[m - 1]} ${y}`,
+  formatYearlyTooltip: (y) => `Open yearly memo for ${y}`,
+  formatMonthlyPopoverTitle: (y, m) =>
+    `${EN_MONTHS_SHORT[m - 1]} ${y} · Monthly`,
+  formatYearlyPopoverTitle: (y) => `${y} · Yearly`,
   searchPlaceholder: "Search memos... (Enter next · Esc close)",
   searchTooltip: "Search calendar memos (Cmd/Ctrl + F)",
   searchNoMatches: "No matches",
@@ -389,8 +409,8 @@ const EN_STRINGS: UiStrings = {
   sizeMedium: "M",
   sizeLarge: "L",
   sizeFullscreen: "Full",
-  saveHintMac: "⌘+Enter Save",
-  saveHintWin: "Ctrl+Enter Save",
+  saveHintMac: "⌘+Enter Save · Esc Cancel",
+  saveHintWin: "Ctrl+Enter Save · Esc Cancel",
   applyHintMac: "⌘+Enter Apply · Click outside to cancel",
   applyHintWin: "Ctrl+Enter Apply · Click outside to cancel",
   openInTabAria: "Open in note tab",

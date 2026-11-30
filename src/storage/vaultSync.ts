@@ -1,9 +1,11 @@
 import { App, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import { CalendarTab, DateKey } from "../types";
+import { CalendarTab, DateKey, PeriodicNoteKind } from "../types";
 import {
   buildNotePath,
+  buildPeriodicNotePath,
   normalizeFolderPath,
   parseNotePathToDateKey,
+  parsePeriodicNotePath,
 } from "../calendar/dateUtils";
 
 // [ID 4.2] 볼트 날짜별 마크다운 파일 스토리지 & 실시간 양방향 동기화 매니저
@@ -11,12 +13,20 @@ import {
 //    빈 파일 생성 방지 및 내용 전체 삭제 시 .md 파일 자동 삭제 규칙을 일관되게 보장함.
 
 export type VaultSyncListener = (tabId: string, dateKey: DateKey) => void;
+export type PeriodicSyncListener = (
+  tabId: string,
+  kind: PeriodicNoteKind,
+  periodKey: string
+) => void;
 
 export class VaultSyncManager {
   private app: App;
   /** 메모리 캐시: cache.get(tabId)?.get(dateKey) = 마크다운 원문 */
   private contentCache = new Map<string, Map<DateKey, string>>();
+  /** [ID 4.8] 월간·연간 기간 메모 캐시: periodicCache.get(tabId)?.get("monthly:YYYY-MM") */
+  private periodicCache = new Map<string, Map<string, string>>();
   private listeners = new Set<VaultSyncListener>();
+  private periodicListeners = new Set<PeriodicSyncListener>();
   private getTabs: () => CalendarTab[];
 
   constructor(app: App, getTabs: () => CalendarTab[]) {
@@ -29,10 +39,29 @@ export class VaultSyncManager {
     return () => this.listeners.delete(listener);
   }
 
+  onPeriodicChange(listener: PeriodicSyncListener): () => void {
+    this.periodicListeners.add(listener);
+    return () => this.periodicListeners.delete(listener);
+  }
+
   private emit(tabId: string, dateKey: DateKey): void {
     for (const listener of this.listeners) {
       listener(tabId, dateKey);
     }
+  }
+
+  private emitPeriodic(
+    tabId: string,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): void {
+    for (const listener of this.periodicListeners) {
+      listener(tabId, kind, periodKey);
+    }
+  }
+
+  private periodicCacheKey(kind: PeriodicNoteKind, periodKey: string): string {
+    return `${kind}:${periodKey}`;
   }
 
   getNotePath(tab: CalendarTab, dateKey: DateKey): string {
@@ -54,6 +83,145 @@ export class VaultSyncManager {
 
   invalidateTabCache(tabId: string): void {
     this.contentCache.delete(tabId);
+    this.periodicCache.delete(tabId);
+  }
+
+  // [ID 4.8] 월간·연간 메모 조회/저장/자동삭제 (커스텀 폴더 지정 시 해당 폴더, 미지정 시 탭별 Monthly/ · Yearly/)
+  getPeriodicNotePath(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): string {
+    const customFolder =
+      kind === "monthly" ? tab.monthlyFolderPath : tab.yearlyFolderPath;
+    return normalizePath(
+      buildPeriodicNotePath(tab.folderPath, kind, periodKey, customFolder)
+    );
+  }
+
+  getPeriodicNoteFile(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): TFile | null {
+    const path = this.getPeriodicNotePath(tab, kind, periodKey);
+    const abstract = this.app.vault.getAbstractFileByPath(path);
+    return abstract instanceof TFile ? abstract : null;
+  }
+
+  hasPeriodicNote(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): boolean {
+    const file = this.getPeriodicNoteFile(tab, kind, periodKey);
+    if (!file) return false;
+    const cached = this.periodicCache
+      .get(tab.id)
+      ?.get(this.periodicCacheKey(kind, periodKey));
+    if (cached !== undefined) {
+      return cached.trim().length > 0;
+    }
+    return file.stat.size > 0;
+  }
+
+  async readPeriodicMemo(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): Promise<string> {
+    let tabMap = this.periodicCache.get(tab.id);
+    if (!tabMap) {
+      tabMap = new Map();
+      this.periodicCache.set(tab.id, tabMap);
+    }
+    const cacheKey = this.periodicCacheKey(kind, periodKey);
+    const file = this.getPeriodicNoteFile(tab, kind, periodKey);
+    if (!file) {
+      tabMap.set(cacheKey, "");
+      return "";
+    }
+    const content = await this.app.vault.cachedRead(file);
+    tabMap.set(cacheKey, content);
+    return content;
+  }
+
+  async writePeriodicMemo(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string,
+    content: string
+  ): Promise<void> {
+    let tabMap = this.periodicCache.get(tab.id);
+    if (!tabMap) {
+      tabMap = new Map();
+      this.periodicCache.set(tab.id, tabMap);
+    }
+    const cacheKey = this.periodicCacheKey(kind, periodKey);
+    const isBlank = content.trim().length === 0;
+    const existing = this.getPeriodicNoteFile(tab, kind, periodKey);
+
+    if (isBlank) {
+      tabMap.set(cacheKey, "");
+      if (existing) {
+        await this.app.fileManager.trashFile(existing);
+      }
+      this.emitPeriodic(tab.id, kind, periodKey);
+      return;
+    }
+
+    if (existing) {
+      const current = await this.app.vault.read(existing);
+      if (current !== content) {
+        await this.app.vault.modify(existing, content);
+      }
+      tabMap.set(cacheKey, content);
+      this.emitPeriodic(tab.id, kind, periodKey);
+      return;
+    }
+
+    const targetPath = this.getPeriodicNotePath(tab, kind, periodKey);
+    await this.ensureParentFolders(targetPath);
+    await this.app.vault.create(targetPath, content);
+    tabMap.set(cacheKey, content);
+    this.emitPeriodic(tab.id, kind, periodKey);
+  }
+
+  async ensurePeriodicFileExists(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string
+  ): Promise<TFile> {
+    const existing = this.getPeriodicNoteFile(tab, kind, periodKey);
+    if (existing) return existing;
+    const targetPath = this.getPeriodicNotePath(tab, kind, periodKey);
+    await this.ensureParentFolders(targetPath);
+    return await this.app.vault.create(targetPath, "");
+  }
+
+  async deletePeriodicIfEmptySilently(
+    tab: CalendarTab,
+    kind: PeriodicNoteKind,
+    periodKey: string,
+    wasCreatedNow: boolean
+  ): Promise<void> {
+    const file = this.getPeriodicNoteFile(tab, kind, periodKey);
+    if (!file) return;
+    const text = await this.app.vault.read(file);
+    if (text.trim().length === 0) {
+      let tabMap = this.periodicCache.get(tab.id);
+      if (!tabMap) {
+        tabMap = new Map();
+        this.periodicCache.set(tab.id, tabMap);
+      }
+      tabMap.set(this.periodicCacheKey(kind, periodKey), "");
+      if (wasCreatedNow) {
+        await this.app.vault.delete(file);
+      } else {
+        await this.app.fileManager.trashFile(file);
+      }
+      this.emitPeriodic(tab.id, kind, periodKey);
+    }
   }
 
   /**
@@ -270,6 +438,34 @@ export class VaultSyncManager {
     for (const item of pathsToCheck) {
       if (!item.path.endsWith(".md")) continue;
       for (const tab of tabs) {
+        const periodic = parsePeriodicNotePath(
+          item.path,
+          tab.folderPath,
+          tab.monthlyFolderPath,
+          tab.yearlyFolderPath
+        );
+        if (periodic) {
+          let pMap = this.periodicCache.get(tab.id);
+          if (!pMap) {
+            pMap = new Map();
+            this.periodicCache.set(tab.id, pMap);
+          }
+          const cacheKey = this.periodicCacheKey(
+            periodic.kind,
+            periodic.periodKey
+          );
+          if (item.deleted) {
+            pMap.set(cacheKey, "");
+            this.emitPeriodic(tab.id, periodic.kind, periodic.periodKey);
+          } else if (file instanceof TFile) {
+            void this.app.vault.cachedRead(file).then((text) => {
+              pMap!.set(cacheKey, text);
+              this.emitPeriodic(tab.id, periodic.kind, periodic.periodKey);
+            });
+          }
+          continue;
+        }
+
         const dateKey = parseNotePathToDateKey(
           item.path,
           tab.folderPath,

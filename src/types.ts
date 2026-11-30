@@ -3,6 +3,10 @@
 
 export type DateKey = string; // YYYY-MM-DD (로컬 타임존 기준)
 
+// [ID 4.8] 월간·연간 기간 메모 구분자 (일간 팝오버 편집기 공용화용)
+export type PeriodicNoteKind = "monthly" | "yearly";
+export type NotePopoverKind = "daily" | PeriodicNoteKind;
+
 export type UiLanguage = "auto" | "ko" | "en";
 
 export const ALL_TABS_ID = "__all__";
@@ -47,6 +51,10 @@ export interface CalendarTab {
   folderPath: string;
   /** Moment.js 호환 커스텀 날짜 파일명 포맷 (확장자 제외, 예: YYYY-MM-DD, YYYY/MM/YYYY-MM-DD) */
   dateFormat: string;
+  /** [ID 4.8.1] 월간 메모 저장 폴더 (미지정 시 <folderPath>/Monthly 자동 사용) */
+  monthlyFolderPath?: string;
+  /** [ID 4.8.1] 연간 메모 저장 폴더 (미지정 시 <folderPath>/Yearly 자동 사용) */
+  yearlyFolderPath?: string;
 }
 
 export interface RecurringEvent {
@@ -130,6 +138,9 @@ export interface CalendarMemoSettings {
   visibleWeeksPerViewport: number;
   /** 편집 팝오버 크기 설정 (소/중/대 프리셋 또는 드래그 커스텀 크기) */
   popoverSize: PopoverSizeConfig;
+  /** [ID 6.9] 월간·연간 메모 팝오버 개별 크기 설정 (일일 팝오버와 독립 영속화) */
+  monthlyPopoverSize: PopoverSizeConfig;
+  yearlyPopoverSize: PopoverSizeConfig;
   /**
    * 셀 배경색 저장소: cellColors[tabId][YYYY-MM-DD] = colorId
    * -> 빈 날짜에도 색칠할 수 있도록 .md 프론트매터 대신 data.json에 분리 저장함.
@@ -185,6 +196,16 @@ export const DEFAULT_SETTINGS: CalendarMemoSettings = {
     preset: "medium",
     width: POPOVER_SIZE_PRESETS.medium.width,
     height: POPOVER_SIZE_PRESETS.medium.height,
+  },
+  monthlyPopoverSize: {
+    preset: "large",
+    width: POPOVER_SIZE_PRESETS.large.width,
+    height: POPOVER_SIZE_PRESETS.large.height,
+  },
+  yearlyPopoverSize: {
+    preset: "large",
+    width: POPOVER_SIZE_PRESETS.large.width,
+    height: POPOVER_SIZE_PRESETS.large.height,
   },
   cellColors: {},
   recurringEvents: [],

@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, Setting } from "obsidian";
 import {
   CELL_COLOR_PRESETS,
   CalendarTab,
@@ -9,8 +9,11 @@ import {
 } from "../types";
 import {
   buildNotePath,
+  buildPeriodicNotePath,
   getTodayKey,
   normalizeFolderPath,
+  toMonthKey,
+  toYearKey,
 } from "../calendar/dateUtils";
 import { describeRecurringEvent } from "../calendar/recurringEvents";
 import type CalendarMemoPlugin from "../main";
@@ -54,6 +57,71 @@ function readCoreDailyNotesConfig(
   }
 }
 
+/**
+ * [ID 8.2.2] 커뮤니티 Periodic Notes 플러그인의 월간/연간 폴더 설정을 읽어오는 헬퍼.
+ * -> 기존 타 달력·Periodic Notes 폴더로 1클릭 동기화/이관할 수 있도록 지원함.
+ */
+function readPeriodicNotesConfig(
+  app: App
+): { monthlyFolder: string; yearlyFolder: string } | null {
+  try {
+    const plugins = (
+      app as unknown as {
+        plugins?: {
+          getPlugin?: (id: string) => {
+            settings?: {
+              monthly?: { folder?: string };
+              yearly?: { folder?: string };
+            };
+          };
+        };
+      }
+    ).plugins;
+    const periodic = plugins?.getPlugin?.("periodic-notes");
+    const settings = periodic?.settings;
+    if (!settings) return null;
+    const monthlyFolder = normalizeFolderPath(settings.monthly?.folder ?? "");
+    const yearlyFolder = normalizeFolderPath(settings.yearly?.folder ?? "");
+    if (!monthlyFolder && !yearlyFolder) return null;
+    return { monthlyFolder, yearlyFolder };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * [ID 8.2.2] 볼트 폴더 퍼지 검색 선택 모달
+ * -> 일간·월간·연간 저장 폴더를 직접 타이핑하지 않고 클릭 한 번으로 탐색·선택할 수 있게 함.
+ */
+class VaultFolderSuggestModal extends FuzzySuggestModal<string> {
+  private folders: string[];
+  private onChoose: (folder: string) => void;
+
+  constructor(
+    app: App,
+    folders: string[],
+    placeholder: string,
+    onChoose: (folder: string) => void
+  ) {
+    super(app);
+    this.folders = folders;
+    this.onChoose = onChoose;
+    this.setPlaceholder(placeholder);
+  }
+
+  getItems(): string[] {
+    return this.folders;
+  }
+
+  getItemText(item: string): string {
+    return item || "(볼트 최상단 루트)";
+  }
+
+  onChooseItem(item: string): void {
+    this.onChoose(item);
+  }
+}
+
 // ============================================================================
 // [ID 8.2] 폴더 탭 추가 / 편집 모달
 // -> 폴더 경로 미입력 시 '볼트 상단에 탭 이름으로 새 폴더 생성' vs '볼트 최상단(루트) 직접 저장'을 선택할 수 있음.
@@ -71,6 +139,8 @@ export class TabConfigModal extends Modal {
   private nameValue: string;
   private folderValue: string;
   private formatValue: string;
+  private monthlyFolderValue: string;
+  private yearlyFolderValue: string;
   private emptyFolderMode: "create-by-tab-name" | "vault-root";
 
   constructor(
@@ -88,6 +158,8 @@ export class TabConfigModal extends Modal {
     this.nameValue = existingTab?.name ?? "";
     this.folderValue = existingTab?.folderPath ?? "";
     this.formatValue = existingTab?.dateFormat ?? "YYYY-MM-DD";
+    this.monthlyFolderValue = existingTab?.monthlyFolderPath ?? "";
+    this.yearlyFolderValue = existingTab?.yearlyFolderPath ?? "";
     // 기존 탭이 이미 루트("")를 사용 중이면 vault-root 유지, 새 탭은 탭 이름 폴더 생성을 기본 추천
     this.emptyFolderMode =
       existingTab && existingTab.folderPath === ""
@@ -118,12 +190,27 @@ export class TabConfigModal extends Modal {
 
     const updatePreview = () => {
       const effectiveFolder = this.resolveEffectiveFolderPath();
-      const sample = buildNotePath(
+      const todayKey = getTodayKey();
+      const dailySample = buildNotePath(
         effectiveFolder,
         this.formatValue || "YYYY-MM-DD",
-        getTodayKey()
+        todayKey
       );
-      previewEl.setText(`오늘 파일 경로 미리보기: ${sample}`);
+      const monthlySample = buildPeriodicNotePath(
+        effectiveFolder,
+        "monthly",
+        toMonthKey(todayKey),
+        this.monthlyFolderValue
+      );
+      const yearlySample = buildPeriodicNotePath(
+        effectiveFolder,
+        "yearly",
+        toYearKey(todayKey),
+        this.yearlyFolderValue
+      );
+      previewEl.setText(
+        `일간: ${dailySample}\n월간: ${monthlySample}\n연간: ${yearlySample}`
+      );
       if (emptyFolderSettingEl) {
         // 폴더 경로가 비어 있을 때만 미입력 동작 선택지를 활성화 표시
         emptyFolderSettingEl.style.display =
@@ -144,18 +231,22 @@ export class TabConfigModal extends Modal {
           })
       );
 
-    // 볼트 폴더 자동완성용 datalist
+    // 볼트 폴더 자동완성용 datalist 및 퍼지 선택기 목록
+    const allVaultFolders = this.plugin.vaultSync.getAllVaultFolders();
+    const nonRootFolders = allVaultFolders.filter(Boolean);
     const datalistId = `cm-folders-${Date.now()}`;
     const datalist = contentEl.createEl("datalist", { attr: { id: datalistId } });
-    for (const folder of this.plugin.vaultSync.getAllVaultFolders()) {
+    for (const folder of allVaultFolders) {
       datalist.createEl("option", { attr: { value: folder } });
     }
 
     let folderInputEl: HTMLInputElement | null = null;
     let formatInputEl: HTMLInputElement | null = null;
+    let monthlyFolderInputEl: HTMLInputElement | null = null;
+    let yearlyFolderInputEl: HTMLInputElement | null = null;
 
     new Setting(contentEl)
-      .setName("폴더 경로")
+      .setName("일간 폴더 경로")
       .setDesc(
         "날짜별 .md 파일이 저장·조회될 볼트 내 경로 (비워두면 아래 미입력 옵션을 따름)"
       )
@@ -169,7 +260,21 @@ export class TabConfigModal extends Modal {
             this.folderValue = v;
             updatePreview();
           });
-      });
+      })
+      .addButton((btn) =>
+        btn.setButtonText("선택").onClick(() => {
+          new VaultFolderSuggestModal(
+            this.app,
+            nonRootFolders,
+            "일간 메모 폴더 선택...",
+            (picked) => {
+              this.folderValue = picked;
+              if (folderInputEl) folderInputEl.value = picked;
+              updatePreview();
+            }
+          ).open();
+        })
+      );
 
     // [ID 8.2.1] 폴더 경로 미입력 시 저장 위치 선택 (볼트 최상단 vs 탭 이름으로 새 폴더 생성)
     const emptyFolderSetting = new Setting(contentEl)
@@ -208,6 +313,69 @@ export class TabConfigModal extends Modal {
           });
       });
 
+    // [ID 8.2.2] 월간 · 연간 메모 커스텀 폴더 선택 (타 캘린더/Periodic Notes 동기화·이관용)
+    new Setting(contentEl)
+      .setName("월간 메모 폴더 (선택)")
+      .setDesc(
+        "YYYY-MM.md 저장 폴더. 비워두면 일간 폴더 하위 Monthly 폴더를 자동 사용합니다."
+      )
+      .addText((text) => {
+        monthlyFolderInputEl = text.inputEl;
+        text.inputEl.setAttribute("list", datalistId);
+        text
+          .setPlaceholder("비워두면 자동 (<탭 폴더>/Monthly)")
+          .setValue(this.monthlyFolderValue)
+          .onChange((v) => {
+            this.monthlyFolderValue = v;
+            updatePreview();
+          });
+      })
+      .addButton((btn) =>
+        btn.setButtonText("선택").onClick(() => {
+          new VaultFolderSuggestModal(
+            this.app,
+            nonRootFolders,
+            "월간 메모 폴더 선택...",
+            (picked) => {
+              this.monthlyFolderValue = picked;
+              if (monthlyFolderInputEl) monthlyFolderInputEl.value = picked;
+              updatePreview();
+            }
+          ).open();
+        })
+      );
+
+    new Setting(contentEl)
+      .setName("연간 메모 폴더 (선택)")
+      .setDesc(
+        "YYYY.md 저장 폴더. 비워두면 일간 폴더 하위 Yearly 폴더를 자동 사용합니다."
+      )
+      .addText((text) => {
+        yearlyFolderInputEl = text.inputEl;
+        text.inputEl.setAttribute("list", datalistId);
+        text
+          .setPlaceholder("비워두면 자동 (<탭 폴더>/Yearly)")
+          .setValue(this.yearlyFolderValue)
+          .onChange((v) => {
+            this.yearlyFolderValue = v;
+            updatePreview();
+          });
+      })
+      .addButton((btn) =>
+        btn.setButtonText("선택").onClick(() => {
+          new VaultFolderSuggestModal(
+            this.app,
+            nonRootFolders,
+            "연간 메모 폴더 선택...",
+            (picked) => {
+              this.yearlyFolderValue = picked;
+              if (yearlyFolderInputEl) yearlyFolderInputEl.value = picked;
+              updatePreview();
+            }
+          ).open();
+        })
+      );
+
     // 옵시디언 기본 데일리 노트 설정 불러오기 도우미
     const dailyCfg = readCoreDailyNotesConfig(this.app);
     if (dailyCfg) {
@@ -230,6 +398,34 @@ export class TabConfigModal extends Modal {
             }
             updatePreview();
             new Notice("데일리 노트 설정을 불러왔습니다.");
+          })
+        );
+    }
+
+    // 커뮤니티 Periodic Notes 플러그인이 설치된 경우 월간·연간 폴더 1클릭 가져오기 제공
+    const periodicCfg = readPeriodicNotesConfig(this.app);
+    if (periodicCfg) {
+      new Setting(contentEl)
+        .setName("Periodic Notes 월간/연간 폴더 가져오기")
+        .setDesc(
+          `월간: "${periodicCfg.monthlyFolder || "(미설정)"}" · 연간: "${periodicCfg.yearlyFolder || "(미설정)"}"`
+        )
+        .addButton((btn) =>
+          btn.setButtonText("불러오기").onClick(() => {
+            if (periodicCfg.monthlyFolder) {
+              this.monthlyFolderValue = periodicCfg.monthlyFolder;
+              if (monthlyFolderInputEl) {
+                monthlyFolderInputEl.value = this.monthlyFolderValue;
+              }
+            }
+            if (periodicCfg.yearlyFolder) {
+              this.yearlyFolderValue = periodicCfg.yearlyFolder;
+              if (yearlyFolderInputEl) {
+                yearlyFolderInputEl.value = this.yearlyFolderValue;
+              }
+            }
+            updatePreview();
+            new Notice("Periodic Notes 월간/연간 폴더를 불러왔습니다.");
           })
         );
     }
@@ -275,6 +471,8 @@ export class TabConfigModal extends Modal {
       }
 
       const trimmedFormat = this.formatValue.trim() || "YYYY-MM-DD";
+      const normalizedMonthly = normalizeFolderPath(this.monthlyFolderValue);
+      const normalizedYearly = normalizeFolderPath(this.yearlyFolderValue);
 
       const tab: CalendarTab = this.existingTab
         ? {
@@ -282,12 +480,16 @@ export class TabConfigModal extends Modal {
             name: trimmedName,
             folderPath: normalizedFolder,
             dateFormat: trimmedFormat,
+            monthlyFolderPath: normalizedMonthly || undefined,
+            yearlyFolderPath: normalizedYearly || undefined,
           }
         : {
             id: generateId("tab"),
             name: trimmedName,
             folderPath: normalizedFolder,
             dateFormat: trimmedFormat,
+            monthlyFolderPath: normalizedMonthly || undefined,
+            yearlyFolderPath: normalizedYearly || undefined,
           };
 
       this.onSaved(tab);

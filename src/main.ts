@@ -159,6 +159,12 @@ export default class CalendarMemoPlugin extends Plugin {
       popoverSize: loaded?.popoverSize
         ? { ...DEFAULT_SETTINGS.popoverSize, ...loaded.popoverSize }
         : { ...DEFAULT_SETTINGS.popoverSize },
+      monthlyPopoverSize: loaded?.monthlyPopoverSize
+        ? { ...DEFAULT_SETTINGS.monthlyPopoverSize, ...loaded.monthlyPopoverSize }
+        : { ...DEFAULT_SETTINGS.monthlyPopoverSize },
+      yearlyPopoverSize: loaded?.yearlyPopoverSize
+        ? { ...DEFAULT_SETTINGS.yearlyPopoverSize, ...loaded.yearlyPopoverSize }
+        : { ...DEFAULT_SETTINGS.yearlyPopoverSize },
       cellColors: loaded?.cellColors ? { ...loaded.cellColors } : {},
       recurringEvents: Array.isArray(loaded?.recurringEvents)
         ? loaded.recurringEvents
@@ -332,11 +338,45 @@ export default class CalendarMemoPlugin extends Plugin {
     const updatedTabs: Array<{ name: string; nextPath: string }> = [];
 
     for (const tab of this.settings.tabs) {
+      let changed = false;
+      let latestPath = tab.folderPath;
+
       const remapped = remapTabFolderPath(tab.folderPath, oldPath, newPath);
       if (remapped !== null) {
         tab.folderPath = remapped;
+        latestPath = remapped;
+        changed = true;
+      }
+
+      if (tab.monthlyFolderPath) {
+        const remappedMonthly = remapTabFolderPath(
+          tab.monthlyFolderPath,
+          oldPath,
+          newPath
+        );
+        if (remappedMonthly !== null) {
+          tab.monthlyFolderPath = remappedMonthly;
+          if (!changed) latestPath = remappedMonthly;
+          changed = true;
+        }
+      }
+
+      if (tab.yearlyFolderPath) {
+        const remappedYearly = remapTabFolderPath(
+          tab.yearlyFolderPath,
+          oldPath,
+          newPath
+        );
+        if (remappedYearly !== null) {
+          tab.yearlyFolderPath = remappedYearly;
+          if (!changed) latestPath = remappedYearly;
+          changed = true;
+        }
+      }
+
+      if (changed) {
         this.vaultSync.invalidateTabCache(tab.id);
-        updatedTabs.push({ name: tab.name, nextPath: remapped });
+        updatedTabs.push({ name: tab.name, nextPath: latestPath });
       }
     }
 

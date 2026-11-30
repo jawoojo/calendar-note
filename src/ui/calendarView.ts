@@ -15,6 +15,7 @@ import {
   CalendarTab,
   DateKey,
   DayCalendarMeta,
+  PeriodicNoteKind,
 } from "../types";
 import {
   addDays,
@@ -25,6 +26,8 @@ import {
   getWeekStart,
   parseDateKey,
   parseObsidianUriToFilePath,
+  toMonthKey,
+  toYearKey,
 } from "../calendar/dateUtils";
 import {
   excludeRecurringOccurrence,
@@ -135,6 +138,8 @@ export class CalendarMemoView extends ItemView {
   private gridBodyEl!: HTMLElement;
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
+  private monthlyBtn: HTMLButtonElement | null = null;
+  private yearlyBtn: HTMLButtonElement | null = null;
 
   // 무한 스크롤 좌표 및 렌더링 상태
   private originWeekStart: DateKey = getWeekStart(getTodayKey(), 0);
@@ -164,10 +169,12 @@ export class CalendarMemoView extends ItemView {
   private searchTimer: number | null = null;
 
   private unsubscribeVaultSync: (() => void) | null = null;
+  private unsubscribePeriodicSync: (() => void) | null = null;
   private globalPointerUpHandler: (() => void) | null = null;
   private windowKeydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private isLoadingRows = false;
   private scrollRafId: number | null = null;
+  private focusRestoreRafId: number | null = null;
   private displayedYm = "";
   private suppressScrollMonthUntil = 0;
 
@@ -329,6 +336,16 @@ export class CalendarMemoView extends ItemView {
     };
     window.addEventListener("pointerup", this.globalPointerUpHandler);
 
+    // [ID 5.5.2] 다른 탭·사이드바에서 캘린더 탭으로 복귀 시 그리드 키보드 포커스 자동 복원
+    // -> 탭 바 클릭·Ctrl+Tab·인접 탭 닫기로 돌아올 때 DOM 포커스가 body/탭 헤더에 머물러
+    //    좌우 방향키·Enter가 무반응이고 위아래 방향키가 스크롤로 빠지는 현상을 방지함.
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        if (leaf !== this.leaf) return;
+        this.scheduleGridFocusRestore();
+      })
+    );
+
     // 볼트 실시간 변경 구독: 수정된 날짜 셀만 즉시 부분 갱신 (전체 보기 모드에서는 모든 탭 감지)
     this.unsubscribeVaultSync = this.plugin.vaultSync.onChange(
       (tabId, dateKey) => {
@@ -337,6 +354,13 @@ export class CalendarMemoView extends ItemView {
         if (cellEl) {
           void this.refreshCellContent(dateKey, cellEl);
         }
+      }
+    );
+
+    // [ID 6.9] 월간·연간 메모 파일 변경 시 툴바 버튼의 메모 유무 표시 점 즉시 갱신
+    this.unsubscribePeriodicSync = this.plugin.vaultSync.onPeriodicChange(
+      () => {
+        this.updatePeriodicButtonsState();
       }
     );
 
@@ -360,6 +384,10 @@ export class CalendarMemoView extends ItemView {
       this.unsubscribeVaultSync();
       this.unsubscribeVaultSync = null;
     }
+    if (this.unsubscribePeriodicSync) {
+      this.unsubscribePeriodicSync();
+      this.unsubscribePeriodicSync = null;
+    }
     if (this.globalPointerUpHandler) {
       window.removeEventListener("pointerup", this.globalPointerUpHandler);
       this.globalPointerUpHandler = null;
@@ -371,6 +399,10 @@ export class CalendarMemoView extends ItemView {
     if (this.scrollRafId !== null) {
       window.cancelAnimationFrame(this.scrollRafId);
       this.scrollRafId = null;
+    }
+    if (this.focusRestoreRafId !== null) {
+      window.cancelAnimationFrame(this.focusRestoreRafId);
+      this.focusRestoreRafId = null;
     }
     this.clearAllCellComponents();
   }
@@ -390,13 +422,44 @@ export class CalendarMemoView extends ItemView {
   }
 
   /**
-   * 외부 명령어("열기 / 화면으로 이동") 호출 시 그리드로 즉시 키보드 포커스를 되돌림.
+   * [ID 5.5.2] 외부 명령어("열기 / 화면으로 이동") 또는 탭 복귀 시 그리드로 안전하게 키보드 포커스를 되돌림.
+   * -> 팝오버·모달·드래그·내부 입력창(검색/월 피커 등)과 충돌하지 않도록 가드 후 preventScroll로 복원함.
    */
   public focusGrid(): void {
-    window.requestAnimationFrame(() => {
-      if (!this.activePopover?.isActive()) {
-        this.gridScrollEl?.focus({ preventScroll: true });
+    this.scheduleGridFocusRestore();
+  }
+
+  private scheduleGridFocusRestore(): void {
+    if (this.focusRestoreRafId !== null) {
+      window.cancelAnimationFrame(this.focusRestoreRafId);
+    }
+    this.focusRestoreRafId = window.requestAnimationFrame(() => {
+      this.focusRestoreRafId = null;
+      if (this.app.workspace.getActiveViewOfType(CalendarMemoView) !== this) {
+        return;
       }
+      if (!this.gridScrollEl?.isConnected || this.rootEl?.offsetParent === null) {
+        return;
+      }
+      if (this.hasAnyPopoverOpen()) return;
+      if (
+        document.querySelector(
+          ".modal-container, .prompt, .suggestion-container, .menu, .drag-ghost"
+        )
+      ) {
+        return;
+      }
+      const activeEl = document.activeElement;
+      if (
+        activeEl instanceof HTMLElement &&
+        this.rootEl.contains(activeEl) &&
+        (activeEl === this.gridScrollEl ||
+          activeEl.matches("input, textarea, select, [contenteditable='true']") ||
+          Boolean(activeEl.closest(".cm-search-bar, .cm-editor")))
+      ) {
+        return;
+      }
+      this.gridScrollEl.focus({ preventScroll: true });
     });
   }
 
@@ -614,6 +677,7 @@ export class CalendarMemoView extends ItemView {
     await this.plugin.saveSettings();
     this.renderTabBar();
     this.reloadAllRenderedCells();
+    this.updatePeriodicButtonsState();
     if (this.searchQuery) {
       void this.runSearch(this.searchQuery, false);
     }
@@ -685,6 +749,28 @@ export class CalendarMemoView extends ItemView {
       attr: { title: s.todayTooltip, type: "button" },
     });
     todayBtn.addEventListener("click", () => this.jumpToDate(getTodayKey(), true));
+
+    // [ID 6.9] 포커스된 달/연도의 월간·연간 메모 팝오버 버튼 (탭별 하위 폴더 Monthly/ · Yearly/ 연동)
+    navGroup.createDiv({ cls: "cm-toolbar-divider" });
+
+    this.monthlyBtn = navGroup.createEl("button", {
+      cls: "cm-toolbar-btn",
+      text: s.monthlyBtn,
+      attr: { type: "button" },
+    });
+    this.monthlyBtn.addEventListener("click", () =>
+      this.openPeriodicPopover("monthly")
+    );
+
+    this.yearlyBtn = navGroup.createEl("button", {
+      cls: "cm-toolbar-btn",
+      text: s.yearlyBtn,
+      attr: { type: "button" },
+    });
+    this.yearlyBtn.addEventListener("click", () =>
+      this.openPeriodicPopover("yearly")
+    );
+    this.updatePeriodicButtonsState();
 
     // 우측: 검색 + 셀 배경색 팔레트 + Undo/Redo + 반복 일정 + 휴일
     const toolGroup = this.toolbarEl.createDiv({
@@ -1720,6 +1806,29 @@ export class CalendarMemoView extends ItemView {
       cellEl.classList.toggle("is-selected", selected);
       cellEl.classList.toggle("is-focused", dateKey === focusKey);
     }
+    this.updatePeriodicButtonsState();
+  }
+
+  /**
+   * [ID 6.9] 현재 포커스된 날짜의 연/월 기준으로 월간·연간 버튼 툴팁을 동기화함.
+   */
+  private updatePeriodicButtonsState(): void {
+    if (!this.monthlyBtn || !this.yearlyBtn) return;
+    const s = this.plugin.t();
+    const focusKey = coordToDateKey(
+      this.selection.focus.row,
+      this.selection.focus.col,
+      this.originWeekStart
+    );
+    const { year, month } = parseDateKey(focusKey);
+
+    const monthlyTip = s.formatMonthlyTooltip(year, month);
+    this.monthlyBtn.setAttribute("title", monthlyTip);
+    this.monthlyBtn.setAttribute("aria-label", monthlyTip);
+
+    const yearlyTip = s.formatYearlyTooltip(year);
+    this.yearlyBtn.setAttribute("title", yearlyTip);
+    this.yearlyBtn.setAttribute("aria-label", yearlyTip);
   }
 
   private onGridKeyDown(e: KeyboardEvent): void {
@@ -1951,6 +2060,75 @@ export class CalendarMemoView extends ItemView {
           void this.refreshCellContent(closedDateKey, targetCell);
         }
         // 팝오버 닫힌 뒤 즉시 방향키 탐색을 이어갈 수 있도록 그리드로 포커스 복귀
+        this.gridScrollEl.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /**
+   * [ID 6.9] 포커스된 날짜가 속한 달/연도의 월간·연간 메모 팝오버 열기
+   * -> 일일 팝오버 편집기를 공용 재사용하되, 월간·연간 각각의 창 크기 설정을 독립적으로 영속화함.
+   */
+  private openPeriodicPopover(kind: PeriodicNoteKind): void {
+    if (this.activePopover?.isActive()) {
+      void this.activePopover.close();
+    }
+    if (this.activeBatchPopover?.isActive()) {
+      this.activeBatchPopover.close();
+    }
+
+    const focusDateKey = coordToDateKey(
+      this.selection.focus.row,
+      this.selection.focus.col,
+      this.originWeekStart
+    );
+    const periodKey =
+      kind === "monthly" ? toMonthKey(focusDateKey) : toYearKey(focusDateKey);
+
+    const allMode = this.isAllTabsMode();
+    const tabsWithMemo = new Set<string>();
+    let targetTab = this.getActiveTab();
+    if (allMode) {
+      for (const t of this.plugin.settings.tabs) {
+        if (this.plugin.vaultSync.hasPeriodicNote(t, kind, periodKey)) {
+          tabsWithMemo.add(t.id);
+        }
+      }
+      const firstWithContent = this.plugin.settings.tabs.find((t) =>
+        tabsWithMemo.has(t.id)
+      );
+      if (firstWithContent) targetTab = firstWithContent;
+    }
+
+    const initialSize =
+      kind === "monthly"
+        ? this.plugin.settings.monthlyPopoverSize
+        : this.plugin.settings.yearlyPopoverSize;
+
+    this.activePopover = new CalendarPopoverEditor({
+      app: this.app,
+      vaultSync: this.plugin.vaultSync,
+      tab: targetTab,
+      allTabs: this.plugin.settings.tabs,
+      tabsWithMemo,
+      noteKind: kind,
+      periodKey,
+      dateKey: focusDateKey,
+      anchorRect: this.gridScrollEl.getBoundingClientRect(),
+      initialSize,
+      strings: this.plugin.t(),
+      showTabBadge: allMode,
+      onSizeChange: (nextSize) => {
+        if (kind === "monthly") {
+          this.plugin.settings.monthlyPopoverSize = nextSize;
+        } else {
+          this.plugin.settings.yearlyPopoverSize = nextSize;
+        }
+        void this.plugin.saveSettings();
+      },
+      onClosed: () => {
+        this.activePopover = null;
+        this.updatePeriodicButtonsState();
         this.gridScrollEl.focus({ preventScroll: true });
       },
     });

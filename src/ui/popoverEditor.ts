@@ -4,6 +4,7 @@ import {
   Notice,
   Platform,
   Scope,
+  TFile,
   WorkspaceLeaf,
   setIcon,
 } from "obsidian";
@@ -14,6 +15,7 @@ import {
   CalendarTab,
   DateKey,
   DayCalendarMeta,
+  NotePopoverKind,
   POPOVER_SIZE_PRESETS,
   PopoverSizeConfig,
   PopoverSizePreset,
@@ -149,8 +151,12 @@ export interface PopoverOpenOptions {
   tab: CalendarTab;
   allTabs?: CalendarTab[];
   tabsWithMemo?: Set<string>;
+  /** [ID 6.9] 일간/월간/연간 메모 공용 팝오버 구분 (생략 시 daily) */
+  noteKind?: NotePopoverKind;
+  /** 월간(YYYY-MM) 또는 연간(YYYY) 식별자 */
+  periodKey?: string;
   dateKey: DateKey;
-  meta: DayCalendarMeta;
+  meta?: DayCalendarMeta;
   anchorRect: DOMRect;
   initialSize: PopoverSizeConfig;
   strings: UiStrings;
@@ -170,6 +176,8 @@ export class CalendarPopoverEditor {
   private tab: CalendarTab;
   private allTabs: CalendarTab[];
   private tabsWithMemo: Set<string>;
+  private noteKind: NotePopoverKind;
+  private periodKey: string;
   private dateKey: DateKey;
   private currentSize: PopoverSizeConfig;
   private strings: UiStrings;
@@ -189,7 +197,6 @@ export class CalendarPopoverEditor {
   private isClosing = false;
   private isInteracting = false;
   private dirty = false;
-  private saveTimer: number | null = null;
   private initialContent = "";
 
   // 에디터 백엔드 핸들 (셋 중 하나만 활성화)
@@ -212,6 +219,8 @@ export class CalendarPopoverEditor {
     this.tab = options.tab;
     this.allTabs = options.allTabs ?? [options.tab];
     this.tabsWithMemo = options.tabsWithMemo ?? new Set();
+    this.noteKind = options.noteKind ?? "daily";
+    this.periodKey = options.periodKey ?? options.dateKey;
     this.dateKey = options.dateKey;
     this.currentSize = { ...options.initialSize };
     this.strings = options.strings;
@@ -230,9 +239,73 @@ export class CalendarPopoverEditor {
     return this.isOpen;
   }
 
-  private async open(meta: DayCalendarMeta, anchorRect: DOMRect): Promise<void> {
+  // [ID 6.9] 일간/월간/연간 메모 저장소 어댑터 (단일 팝오버 코드로 3종 메모 공용 처리)
+  private getTargetPath(tab: CalendarTab = this.tab): string {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.getNotePath(tab, this.dateKey);
+    }
+    return this.vaultSync.getPeriodicNotePath(tab, this.noteKind, this.periodKey);
+  }
+
+  private getTargetFile(tab: CalendarTab = this.tab): TFile | null {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.getNoteFile(tab, this.dateKey);
+    }
+    return this.vaultSync.getPeriodicNoteFile(tab, this.noteKind, this.periodKey);
+  }
+
+  private readTargetMemo(tab: CalendarTab = this.tab): Promise<string> {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.readMemo(tab, this.dateKey);
+    }
+    return this.vaultSync.readPeriodicMemo(tab, this.noteKind, this.periodKey);
+  }
+
+  private writeTargetMemo(tab: CalendarTab, content: string): Promise<void> {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.writeMemo(tab, this.dateKey, content);
+    }
+    return this.vaultSync.writePeriodicMemo(
+      tab,
+      this.noteKind,
+      this.periodKey,
+      content
+    );
+  }
+
+  private ensureTargetFileExists(tab: CalendarTab = this.tab): Promise<TFile> {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.ensureFileExists(tab, this.dateKey);
+    }
+    return this.vaultSync.ensurePeriodicFileExists(
+      tab,
+      this.noteKind,
+      this.periodKey
+    );
+  }
+
+  private deleteTargetIfEmptySilently(wasCreatedNow: boolean): Promise<void> {
+    if (this.noteKind === "daily") {
+      return this.vaultSync.deleteIfEmptySilently(
+        this.tab,
+        this.dateKey,
+        wasCreatedNow
+      );
+    }
+    return this.vaultSync.deletePeriodicIfEmptySilently(
+      this.tab,
+      this.noteKind,
+      this.periodKey,
+      wasCreatedNow
+    );
+  }
+
+  private async open(
+    meta: DayCalendarMeta | undefined,
+    anchorRect: DOMRect
+  ): Promise<void> {
     this.isOpen = true;
-    this.initialContent = await this.vaultSync.readMemo(this.tab, this.dateKey);
+    this.initialContent = await this.readTargetMemo(this.tab);
     if (!this.isOpen) return; // 비동기 로드 중 닫힌 경우 방어
 
     const popoverEl = document.body.createDiv({ cls: "cm-popover" });
@@ -259,24 +332,25 @@ export class CalendarPopoverEditor {
     // -> 토요일처럼 화면 우측 끝에 붙은 셀에서도 왼쪽으로 넓힐 수 있도록 양쪽 방향 핸들을 모두 지원함.
     this.attachResizeHandles(popoverEl);
 
-    // [ID 6.3] 팝오버 단축키(Ctrl/Cmd+Enter 저장·닫기, ESC 닫기) 및 외부 클릭 닫기 핸들러
+    // [ID 6.3] 팝오버 단축키(Ctrl/Cmd+Enter 저장·닫기, ESC 작성 취소·닫기) 및 외부 클릭 저장·닫기 핸들러
     // -> 옵시디언 전역 키맵(Cmd/Ctrl+Enter = 체크박스 토글)과 한글 IME 조합 상태(e.key === 'Process')보다
     //    먼저 가로채기 위해 Scope 푸시 + window 캡처 리스너(e.code === 'Enter' 병행)를 이중 적용함.
+    // -> [ID 6.3.1] ESC는 편집 내용을 저장하지 않고 취소(discard=true)하도록 분리함.
     const scope = new Scope(this.app.scope);
     scope.register(["Mod"], "Enter", (evt) => {
       evt.preventDefault();
-      void this.close();
+      void this.close(false);
       return false;
     });
     scope.register(["Ctrl"], "Enter", (evt) => {
       evt.preventDefault();
-      void this.close();
+      void this.close(false);
       return false;
     });
     scope.register([], "Escape", (evt) => {
       if (hasOpenObsidianPopup()) return;
       evt.preventDefault();
-      void this.close();
+      void this.close(true);
       return false;
     });
     this.scope = scope;
@@ -288,7 +362,7 @@ export class CalendarPopoverEditor {
       if ((e.metaKey || e.ctrlKey) && isEnter) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        void this.close();
+        void this.close(false);
         return;
       }
       if (e.key === "Escape" || e.code === "Escape") {
@@ -297,7 +371,7 @@ export class CalendarPopoverEditor {
         }
         e.preventDefault();
         e.stopImmediatePropagation();
-        void this.close();
+        void this.close(true);
       }
     };
     window.addEventListener("keydown", this.keydownCaptureHandler, true);
@@ -567,19 +641,31 @@ export class CalendarPopoverEditor {
     }
   }
 
-  private renderHeader(popoverEl: HTMLElement, meta: DayCalendarMeta): void {
+  private renderHeader(
+    popoverEl: HTMLElement,
+    meta?: DayCalendarMeta
+  ): void {
     const s = this.strings;
     const header = popoverEl.createDiv({ cls: "cm-popover-header" });
     this.attachHeaderDrag(header);
     const titleWrap = header.createDiv({ cls: "cm-popover-title-wrap" });
 
     const { year, month, day } = parseDateKey(this.dateKey);
-    const dow = getDayOfWeek(this.dateKey);
+    let titleText: string;
+    if (this.noteKind === "monthly") {
+      titleText = s.formatMonthlyPopoverTitle(year, month);
+    } else if (this.noteKind === "yearly") {
+      titleText = s.formatYearlyPopoverTitle(year);
+    } else {
+      const dow = getDayOfWeek(this.dateKey);
+      titleText = s.formatPopoverDate(year, month, day, dow);
+    }
+
     const titleEl = titleWrap.createSpan({
       cls: "cm-popover-date-title",
-      text: s.formatPopoverDate(year, month, day, dow),
+      text: titleText,
     });
-    if (meta.isHoliday) {
+    if (this.noteKind === "daily" && meta?.isHoliday) {
       titleEl.addClass("is-holiday");
     }
 
@@ -590,16 +676,21 @@ export class CalendarPopoverEditor {
       });
     }
 
-    if (meta.holidayNames.length > 0) {
-      titleWrap.createSpan({
-        cls: "cm-popover-holiday-badge",
-        text: meta.holidayNames.join(", "),
-      });
-    } else if (meta.lunarLabel) {
-      titleWrap.createSpan({
-        cls: "cm-popover-lunar-badge",
-        text: s.lang === "ko" ? `음 ${meta.lunarLabel}` : `Lunar ${meta.lunarLabel}`,
-      });
+    if (this.noteKind === "daily" && meta) {
+      if (meta.holidayNames.length > 0) {
+        titleWrap.createSpan({
+          cls: "cm-popover-holiday-badge",
+          text: meta.holidayNames.join(", "),
+        });
+      } else if (meta.lunarLabel) {
+        titleWrap.createSpan({
+          cls: "cm-popover-lunar-badge",
+          text:
+            s.lang === "ko"
+              ? `음 ${meta.lunarLabel}`
+              : `Lunar ${meta.lunarLabel}`,
+        });
+      }
     }
 
     const actions = header.createDiv({ cls: "cm-popover-actions" });
@@ -651,15 +742,12 @@ export class CalendarPopoverEditor {
       const content = this.getCurrentContent();
       await this.close();
       if (content.trim().length > 0) {
-        const file = this.vaultSync.getNoteFile(this.tab, this.dateKey);
+        const file = this.getTargetFile(this.tab);
         if (file) {
           await this.app.workspace.getLeaf(true).openFile(file);
         }
       } else {
-        const file = await this.vaultSync.ensureFileExists(
-          this.tab,
-          this.dateKey
-        );
+        const file = await this.ensureTargetFileExists(this.tab);
         await this.app.workspace.getLeaf(true).openFile(file);
       }
     });
@@ -731,15 +819,10 @@ export class CalendarPopoverEditor {
   private async switchEditorTargetTab(nextTab: CalendarTab): Promise<void> {
     if (!this.isOpen || nextTab.id === this.tab.id) return;
 
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
-
     // 현재 탭의 수정 사항을 먼저 안전하게 저장
     const currentText = this.getCurrentContent();
     if (this.dirty || currentText !== this.initialContent) {
-      await this.vaultSync.writeMemo(this.tab, this.dateKey, currentText);
+      await this.writeTargetMemo(this.tab, currentText);
       if (currentText.trim().length > 0) {
         this.tabsWithMemo.add(this.tab.id);
       } else {
@@ -748,7 +831,7 @@ export class CalendarPopoverEditor {
     }
 
     this.tab = nextTab;
-    this.initialContent = await this.vaultSync.readMemo(nextTab, this.dateKey);
+    this.initialContent = await this.readTargetMemo(nextTab);
     this.dirty = false;
 
     // 헤더의 탭 배지도 함께 갱신
@@ -927,7 +1010,6 @@ export class CalendarPopoverEditor {
       });
       cm.focus();
       this.dirty = true;
-      this.scheduleDebouncedSave();
       return;
     }
 
@@ -969,7 +1051,6 @@ export class CalendarPopoverEditor {
       });
       cm.focus();
       this.dirty = true;
-      this.scheduleDebouncedSave();
       return;
     }
 
@@ -989,7 +1070,6 @@ export class CalendarPopoverEditor {
       });
       cm.focus();
       this.dirty = true;
-      this.scheduleDebouncedSave();
       return;
     }
 
@@ -1015,7 +1095,6 @@ export class CalendarPopoverEditor {
       });
       cm.focus();
       this.dirty = true;
-      this.scheduleDebouncedSave();
       return;
     }
 
@@ -1030,7 +1109,6 @@ export class CalendarPopoverEditor {
       ta.setSelectionRange(pos, pos);
       ta.focus();
       this.dirty = true;
-      this.scheduleDebouncedSave();
     }
   }
 
@@ -1044,7 +1122,6 @@ export class CalendarPopoverEditor {
     ta.setSelectionRange(pos, pos);
     ta.focus();
     this.dirty = true;
-    this.scheduleDebouncedSave();
   }
 
   private async mountEditor(hostEl: HTMLElement): Promise<boolean> {
@@ -1052,26 +1129,24 @@ export class CalendarPopoverEditor {
     const BaseEditor = resolveScrollableMarkdownEditorCtor(this.app);
     if (BaseEditor) {
       try {
-        const closePopover = () => void this.close();
-        const scheduleSave = () => this.scheduleDebouncedSave();
-        const notePath = this.vaultSync.getNotePath(this.tab, this.dateKey);
+        const closePopover = () => void this.close(false);
+        const cancelPopover = () => void this.close(true);
 
         // eslint-disable-next-line @typescript-eslint/no-this-alias
         const self = this;
         class CalendarInlineEditor extends BaseEditor {
           get file() {
-            return self.vaultSync.getNoteFile(self.tab, self.dateKey);
+            return self.getTargetFile(self.tab);
           }
 
           get path() {
-            return notePath;
+            return self.getTargetPath(self.tab);
           }
 
           onUpdate(update: { docChanged: boolean }, changed: boolean): void {
             super.onUpdate?.(update, changed);
             if (changed || update?.docChanged) {
               self.dirty = true;
-              scheduleSave();
             }
           }
 
@@ -1092,7 +1167,7 @@ export class CalendarPopoverEditor {
                     key: "Escape",
                     run: () => {
                       if (hasOpenObsidianPopup()) return false;
-                      closePopover();
+                      cancelPopover();
                       return true;
                     },
                   },
@@ -1105,14 +1180,13 @@ export class CalendarPopoverEditor {
         const owner: Record<string, unknown> = {
           app: this.app,
           get file() {
-            return self.vaultSync.getNoteFile(self.tab, self.dateKey);
+            return self.getTargetFile(self.tab);
           },
           get path() {
-            return notePath;
+            return self.getTargetPath(self.tab);
           },
           onChange: () => {
             this.dirty = true;
-            this.scheduleDebouncedSave();
           },
         };
 
@@ -1144,9 +1218,9 @@ export class CalendarPopoverEditor {
 
     // 2순위 폴백: 분리된 WorkspaceLeaf에 실제 MarkdownView(Live Preview) 마운트
     try {
-      const existingBefore = this.vaultSync.getNoteFile(this.tab, this.dateKey);
+      const existingBefore = this.getTargetFile(this.tab);
       this.fallbackFileCreated = !existingBefore;
-      const file = await this.vaultSync.ensureFileExists(this.tab, this.dateKey);
+      const file = await this.ensureTargetFileExists(this.tab);
 
       const leaf = new (WorkspaceLeaf as unknown as new (app: App) => WorkspaceLeaf)(
         this.app
@@ -1188,29 +1262,12 @@ export class CalendarPopoverEditor {
     textarea.value = this.initialContent;
     textarea.addEventListener("input", () => {
       this.dirty = true;
-      this.scheduleDebouncedSave();
     });
     this.fallbackTextarea = textarea;
     window.requestAnimationFrame(() => {
       textarea.focus();
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     });
-  }
-
-  private scheduleDebouncedSave(): void {
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-    }
-    this.saveTimer = window.setTimeout(() => {
-      this.saveTimer = null;
-      if (!this.isOpen) return;
-      const current = this.getCurrentContent();
-      // 입력 도중에는 비어있을 때 바로 파일 삭제하지 않고, 내용이 있을 때만 실시간 동기화함.
-      // (전부 지운 상태에서의 자동 삭제는 팝오버 닫을 때 확정 수행)
-      if (current.trim().length > 0) {
-        void this.vaultSync.writeMemo(this.tab, this.dateKey, current);
-      }
-    }, 450);
   }
 
   private getCurrentContent(): string {
@@ -1226,15 +1283,13 @@ export class CalendarPopoverEditor {
     return this.initialContent;
   }
 
-  async close(): Promise<void> {
+  // [ID 6.3.1] 팝오버 종료(저장 vs ESC 취소 분기)
+  // -> 작성 중 디바운스 자동저장을 제거하고 종료 시점에만 일괄 커밋하여,
+  //    ESC 취소(discard=true) 시 볼트에 불필요한 파일 생성·덮어쓰기 없이 원래 상태를 완벽히 보존함.
+  async close(discard = false): Promise<void> {
     if (!this.isOpen || this.isClosing) return;
     this.isClosing = true;
     this.isOpen = false;
-
-    if (this.saveTimer !== null) {
-      window.clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
 
     if (this.outsidePointerHandler) {
       document.removeEventListener(
@@ -1258,7 +1313,9 @@ export class CalendarPopoverEditor {
       document.activeElement.blur();
     }
 
-    const finalContent = this.getCurrentContent();
+    const finalContent = discard
+      ? this.initialContent
+      : this.getCurrentContent();
 
     // 백엔드 정리
     if (this.nativeEditor) {
@@ -1269,13 +1326,13 @@ export class CalendarPopoverEditor {
       }
       this.nativeEditor = null;
 
-      // 내용 변경이 있었거나 기존 파일이 있었는데 비워진 경우에만 저장/삭제 반영
-      if (this.dirty || finalContent !== this.initialContent) {
-        await this.vaultSync.writeMemo(this.tab, this.dateKey, finalContent);
+      // 취소(ESC)가 아니고 내용 변경이 있었거나 기존 파일이 비워진 경우에만 저장/삭제 반영
+      if (!discard && (this.dirty || finalContent !== this.initialContent)) {
+        await this.writeTargetMemo(this.tab, finalContent);
       }
     } else if (this.fallbackLeaf) {
       try {
-        if (this.fallbackLeaf.view instanceof MarkdownView) {
+        if (!discard && this.fallbackLeaf.view instanceof MarkdownView) {
           await this.fallbackLeaf.view.save();
         }
         this.fallbackLeaf.detach();
@@ -1283,15 +1340,22 @@ export class CalendarPopoverEditor {
         // ignore
       }
       this.fallbackLeaf = null;
-      await this.vaultSync.deleteIfEmptySilently(
-        this.tab,
-        this.dateKey,
-        this.fallbackFileCreated
-      );
+      if (discard) {
+        if (this.fallbackFileCreated) {
+          const createdFile = this.getTargetFile(this.tab);
+          if (createdFile) {
+            await this.app.vault.delete(createdFile);
+          }
+        } else {
+          await this.writeTargetMemo(this.tab, this.initialContent);
+        }
+      } else {
+        await this.deleteTargetIfEmptySilently(this.fallbackFileCreated);
+      }
     } else if (this.fallbackTextarea) {
       this.fallbackTextarea = null;
-      if (this.dirty || finalContent !== this.initialContent) {
-        await this.vaultSync.writeMemo(this.tab, this.dateKey, finalContent);
+      if (!discard && (this.dirty || finalContent !== this.initialContent)) {
+        await this.writeTargetMemo(this.tab, finalContent);
       }
     }
 
