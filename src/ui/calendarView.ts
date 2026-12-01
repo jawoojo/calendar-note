@@ -65,7 +65,7 @@ import type CalendarMemoPlugin from "../main";
 // -> 상단 폴더 탭 바, 연속 스크롤 그리드, 엑셀형 2D 직사각형 선택, 키보드 내비게이션,
 //    셀 마크다운 미리보기(체크박스 즉시 토글), 반복 일정 오버레이, 팝오버 에디터를 통합 제어함.
 
-export const VIEW_TYPE_CALENDAR_MEMO = "calendar-memo-view";
+export const VIEW_TYPE_CALENDAR_MEMO = "calendar-note-view";
 
 const INITIAL_WEEKS_BEFORE = 10;
 const INITIAL_WEEKS_AFTER = 16;
@@ -189,7 +189,7 @@ export class CalendarMemoView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Calendar Memo";
+    return "Calendar Note";
   }
 
   getIcon(): string {
@@ -250,7 +250,7 @@ export class CalendarMemoView extends ItemView {
     // -> 스크롤바 너비만큼 요일 헤더와 아래 날짜 셀 열 경계가 미세하게 어긋나는 현상을 원천 제거함.
     this.gridScrollEl = this.rootEl.createDiv({
       cls: "cm-grid-scroll",
-      attr: { tabindex: "0", role: "grid", "aria-label": "Calendar Memo Grid" },
+      attr: { tabindex: "0", role: "grid", "aria-label": "Calendar Note Grid" },
     });
     this.weekdayHeaderEl = this.gridScrollEl.createDiv({
       cls: "cm-weekday-header",
@@ -319,7 +319,6 @@ export class CalendarMemoView extends ItemView {
         !e.altKey &&
         !e.shiftKey &&
         !e.isComposing &&
-        e.keyCode !== 229 &&
         (e.key === "Escape" || e.code === "Escape");
       if (isEsc) {
         e.preventDefault();
@@ -492,9 +491,9 @@ export class CalendarMemoView extends ItemView {
         attr: { title: s.allTabsTooltip },
       });
       allBtn.createSpan({ cls: "cm-tab-name", text: s.allTabsLabel });
-      allBtn.addEventListener("click", async () => {
+      allBtn.addEventListener("click", () => {
         if (this.isAllTabsMode()) return;
-        await this.switchTab(ALL_TABS_ID);
+        void this.switchTab(ALL_TABS_ID);
       });
     }
 
@@ -522,11 +521,11 @@ export class CalendarMemoView extends ItemView {
         });
       }
 
-      tabBtn.addEventListener("click", async () => {
+      tabBtn.addEventListener("click", () => {
         if (!this.isAllTabsMode() && tab.id === this.plugin.settings.activeTabId) {
           return;
         }
-        await this.switchTab(tab.id);
+        void this.switchTab(tab.id);
       });
 
       tabBtn.addEventListener("contextmenu", (e) => {
@@ -557,12 +556,14 @@ export class CalendarMemoView extends ItemView {
     setIcon(addBtn, "plus");
     addBtn.createSpan({ text: s.addFolderBtn });
     addBtn.addEventListener("click", () => {
-      new TabConfigModal(this.plugin, null, async (created) => {
-        this.plugin.settings.tabs.push(created);
-        this.plugin.settings.activeTabId = created.id;
-        await this.plugin.saveSettings();
-        this.refreshView();
-        new Notice(s.noticeTabAdded(created.name));
+      new TabConfigModal(this.plugin, null, (created) => {
+        void (async () => {
+          this.plugin.settings.tabs.push(created);
+          this.plugin.settings.activeTabId = created.id;
+          await this.plugin.saveSettings();
+          this.refreshView();
+          new Notice(s.noticeTabAdded(created.name));
+        })();
       }).open();
     });
 
@@ -606,22 +607,24 @@ export class CalendarMemoView extends ItemView {
         cls: "cm-filter-dot",
       });
       chip.createSpan({ text: tab.name });
-      chip.addEventListener("click", async () => {
-        const list = this.plugin.settings.allModeHiddenTabIds ?? [];
-        const existingIdx = list.indexOf(tab.id);
-        if (existingIdx >= 0) {
-          list.splice(existingIdx, 1);
-        } else {
-          list.push(tab.id);
-        }
-        this.plugin.settings.allModeHiddenTabIds = list;
-        await this.plugin.saveSettings();
-        this.renderAllTabsFilterBar();
-        this.reloadAllRenderedCells();
-        if (this.searchQuery) {
-          void this.runSearch(this.searchQuery, false);
-        }
-        this.gridScrollEl.focus({ preventScroll: true });
+      chip.addEventListener("click", () => {
+        void (async () => {
+          const list = this.plugin.settings.allModeHiddenTabIds ?? [];
+          const existingIdx = list.indexOf(tab.id);
+          if (existingIdx >= 0) {
+            list.splice(existingIdx, 1);
+          } else {
+            list.push(tab.id);
+          }
+          this.plugin.settings.allModeHiddenTabIds = list;
+          await this.plugin.saveSettings();
+          this.renderAllTabsFilterBar();
+          this.reloadAllRenderedCells();
+          if (this.searchQuery) {
+            void this.runSearch(this.searchQuery, false);
+          }
+          this.gridScrollEl.focus({ preventScroll: true });
+        })();
       });
     });
 
@@ -631,15 +634,17 @@ export class CalendarMemoView extends ItemView {
         text: s.allFilterShowAll,
         attr: { type: "button" },
       });
-      showAllBtn.addEventListener("click", async () => {
-        this.plugin.settings.allModeHiddenTabIds = [];
-        await this.plugin.saveSettings();
-        this.renderAllTabsFilterBar();
-        this.reloadAllRenderedCells();
-        if (this.searchQuery) {
-          void this.runSearch(this.searchQuery, false);
-        }
-        this.gridScrollEl.focus({ preventScroll: true });
+      showAllBtn.addEventListener("click", () => {
+        void (async () => {
+          this.plugin.settings.allModeHiddenTabIds = [];
+          await this.plugin.saveSettings();
+          this.renderAllTabsFilterBar();
+          this.reloadAllRenderedCells();
+          if (this.searchQuery) {
+            void this.runSearch(this.searchQuery, false);
+          }
+          this.gridScrollEl.focus({ preventScroll: true });
+        })();
       });
     }
   }
@@ -648,17 +653,19 @@ export class CalendarMemoView extends ItemView {
     new TabConfigModal(
       this.plugin,
       tab,
-      async (updated) => {
-        const idx = this.plugin.settings.tabs.findIndex(
-          (t) => t.id === updated.id
-        );
-        if (idx >= 0) this.plugin.settings.tabs[idx] = updated;
-        this.plugin.vaultSync.invalidateTabCache(updated.id);
-        await this.plugin.saveSettings();
-        this.refreshView();
+      (updated) => {
+        void (async () => {
+          const idx = this.plugin.settings.tabs.findIndex(
+            (t) => t.id === updated.id
+          );
+          if (idx >= 0) this.plugin.settings.tabs[idx] = updated;
+          this.plugin.vaultSync.invalidateTabCache(updated.id);
+          await this.plugin.saveSettings();
+          this.refreshView();
+        })();
       },
-      async (deletedId) => {
-        await this.plugin.deleteTab(deletedId);
+      (deletedId) => {
+        void this.plugin.deleteTab(deletedId);
       }
     ).open();
   }
@@ -805,8 +812,6 @@ export class CalendarMemoView extends ItemView {
       });
       if (preset.id === "") {
         setIcon(swatchBtn, "ban");
-      } else {
-        swatchBtn.style.backgroundColor = preset.swatch;
       }
       swatchBtn.addEventListener("click", (e) => {
         if (this.isAllTabsMode()) {
@@ -1094,7 +1099,7 @@ export class CalendarMemoView extends ItemView {
     this.gridBodyEl.empty();
 
     const weeksPerView = this.plugin.settings.visibleWeeksPerViewport || 5;
-    this.rootEl.style.setProperty("--cm-visible-weeks", String(weeksPerView));
+    this.rootEl.setCssProps({ "--cm-visible-weeks": String(weeksPerView) });
 
     this.renderTabBar();
     this.renderToolbar();
@@ -1114,7 +1119,7 @@ export class CalendarMemoView extends ItemView {
     this.firstRow = -INITIAL_WEEKS_BEFORE;
     this.lastRow = INITIAL_WEEKS_AFTER;
 
-    const frag = document.createDocumentFragment();
+    const frag = createFragment();
     for (let r = this.firstRow; r <= this.lastRow; r++) {
       frag.appendChild(this.createWeekRowElement(r));
     }
@@ -1141,8 +1146,7 @@ export class CalendarMemoView extends ItemView {
   }
 
   private createWeekRowElement(row: number): HTMLElement {
-    const rowEl = document.createElement("div");
-    rowEl.className = "cm-week-row";
+    const rowEl = createDiv({ cls: "cm-week-row" });
     rowEl.dataset.row = String(row);
 
     for (let col = 0; col < 7; col++) {
@@ -1161,8 +1165,7 @@ export class CalendarMemoView extends ItemView {
     row: number,
     col: number
   ): HTMLElement {
-    const cellEl = document.createElement("div");
-    cellEl.className = "cm-day-cell";
+    const cellEl = createDiv({ cls: "cm-day-cell" });
     cellEl.dataset.date = dateKey;
     cellEl.dataset.row = String(row);
     cellEl.dataset.col = String(col);
@@ -1345,11 +1348,13 @@ export class CalendarMemoView extends ItemView {
           text: item.event.title,
         });
 
-        badge.addEventListener("click", async (e) => {
+        badge.addEventListener("click", (e) => {
           e.stopPropagation();
-          toggleRecurringCompletion(item.event, dateKey);
-          await this.plugin.saveSettings();
-          this.populateCellStructure(dateKey, cellEl);
+          void (async () => {
+            toggleRecurringCompletion(item.event, dateKey);
+            await this.plugin.saveSettings();
+            this.populateCellStructure(dateKey, cellEl);
+          })();
         });
 
         badge.addEventListener("contextmenu", (e) => {
@@ -1449,7 +1454,7 @@ export class CalendarMemoView extends ItemView {
     const seq = (this.cellRenderSeq.get(dateKey) ?? 0) + 1;
     this.cellRenderSeq.set(dateKey, seq);
 
-    const previewEl = cellEl.querySelector(".cm-cell-preview") as HTMLElement | null;
+    const previewEl = cellEl.querySelector<HTMLElement>(".cm-cell-preview");
     if (!previewEl) return;
 
     const allMode = this.isAllTabsMode();
@@ -1540,13 +1545,15 @@ export class CalendarMemoView extends ItemView {
         "input.task-list-item-checkbox"
       );
       checkboxes.forEach((cb, index) => {
-        cb.addEventListener("click", async (e) => {
+        cb.addEventListener("click", (e) => {
           e.stopPropagation();
-          const latest = await this.plugin.vaultSync.readMemo(item.tab, dateKey);
-          const toggled = toggleNthTaskCheckbox(latest, index);
-          if (toggled !== null) {
-            await this.plugin.vaultSync.writeMemo(item.tab, dateKey, toggled);
-          }
+          void (async () => {
+            const latest = await this.plugin.vaultSync.readMemo(item.tab, dateKey);
+            const toggled = toggleNthTaskCheckbox(latest, index);
+            if (toggled !== null) {
+              await this.plugin.vaultSync.writeMemo(item.tab, dateKey, toggled);
+            }
+          })();
         });
       });
 
@@ -1616,7 +1623,7 @@ export class CalendarMemoView extends ItemView {
     const prevScrollTop = this.gridScrollEl.scrollTop;
 
     const newFirst = this.firstRow - count;
-    const frag = document.createDocumentFragment();
+    const frag = createFragment();
     for (let r = newFirst; r < this.firstRow; r++) {
       frag.appendChild(this.createWeekRowElement(r));
     }
@@ -1635,7 +1642,7 @@ export class CalendarMemoView extends ItemView {
   private appendWeeks(count: number): void {
     this.isLoadingRows = true;
     const newLast = this.lastRow + count;
-    const frag = document.createDocumentFragment();
+    const frag = createFragment();
     for (let r = this.lastRow + 1; r <= newLast; r++) {
       frag.appendChild(this.createWeekRowElement(r));
     }
@@ -2185,8 +2192,6 @@ export class CalendarMemoView extends ItemView {
     const changes: HistoryChange[] = [];
     const hasText = result.content.trim().length > 0;
     let colorDirty = false;
-    const allMode = this.isAllTabsMode();
-    const activeTabId = this.getActiveTab().id;
 
     for (const targetTab of targetTabs) {
       if (

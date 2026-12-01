@@ -1,10 +1,11 @@
 {
-  "id": "calendar-memo",
-  "name": "Calendar Memo",
-  "version": "1.1.0",
-  "minAppVersion": "1.5.0",
-  "description": "Memoit-style continuous monthly grid calendar with Obsidian native Live Preview popover editor, Korean holidays/lunar calendar, recurring schedules, and folder tabs.",
-  "author": "Calendar Memo",
+  "id": "calendar-note",
+  "name": "Calendar Note",
+  "version": "1.2.0",
+  "minAppVersion": "1.8.7",
+  "description": "Browse a continuous monthly calendar grid and edit daily, monthly, and yearly notes in a floating popover with live preview, recurring schedules, holidays, and folder tabs.",
+  "author": "jawoojo",
+  "authorUrl": "https://github.com/jawoojo",
   "isDesktopOnly": true
 }
 

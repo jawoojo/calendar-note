@@ -203,7 +203,7 @@ export class VaultSyncManager {
     tab: CalendarTab,
     kind: PeriodicNoteKind,
     periodKey: string,
-    wasCreatedNow: boolean
+    _wasCreatedNow: boolean
   ): Promise<void> {
     const file = this.getPeriodicNoteFile(tab, kind, periodKey);
     if (!file) return;
@@ -215,11 +215,7 @@ export class VaultSyncManager {
         this.periodicCache.set(tab.id, tabMap);
       }
       tabMap.set(this.periodicCacheKey(kind, periodKey), "");
-      if (wasCreatedNow) {
-        await this.app.vault.delete(file);
-      } else {
-        await this.app.fileManager.trashFile(file);
-      }
+      await this.app.fileManager.trashFile(file);
       this.emitPeriodic(tab.id, kind, periodKey);
     }
   }
@@ -309,7 +305,7 @@ export class VaultSyncManager {
   async deleteIfEmptySilently(
     tab: CalendarTab,
     dateKey: DateKey,
-    wasCreatedNow: boolean
+    _wasCreatedNow: boolean
   ): Promise<void> {
     const file = this.getNoteFile(tab, dateKey);
     if (!file) return;
@@ -321,11 +317,7 @@ export class VaultSyncManager {
         this.contentCache.set(tab.id, tabMap);
       }
       tabMap.set(dateKey, "");
-      if (wasCreatedNow) {
-        await this.app.vault.delete(file);
-      } else {
-        await this.app.fileManager.trashFile(file);
-      }
+      await this.app.fileManager.trashFile(file);
       this.emit(tab.id, dateKey);
     }
   }
@@ -450,16 +442,17 @@ export class VaultSyncManager {
             pMap = new Map();
             this.periodicCache.set(tab.id, pMap);
           }
+          const targetPeriodicMap = pMap;
           const cacheKey = this.periodicCacheKey(
             periodic.kind,
             periodic.periodKey
           );
           if (item.deleted) {
-            pMap.set(cacheKey, "");
+            targetPeriodicMap.set(cacheKey, "");
             this.emitPeriodic(tab.id, periodic.kind, periodic.periodKey);
           } else if (file instanceof TFile) {
             void this.app.vault.cachedRead(file).then((text) => {
-              pMap!.set(cacheKey, text);
+              targetPeriodicMap.set(cacheKey, text);
               this.emitPeriodic(tab.id, periodic.kind, periodic.periodKey);
             });
           }
@@ -478,13 +471,14 @@ export class VaultSyncManager {
           tabMap = new Map();
           this.contentCache.set(tab.id, tabMap);
         }
+        const targetTabMap = tabMap;
 
         if (item.deleted) {
-          tabMap.set(dateKey, "");
+          targetTabMap.set(dateKey, "");
           this.emit(tab.id, dateKey);
         } else if (file instanceof TFile) {
           void this.app.vault.cachedRead(file).then((text) => {
-            tabMap!.set(dateKey, text);
+            targetTabMap.set(dateKey, text);
             this.emit(tab.id, dateKey);
           });
         }

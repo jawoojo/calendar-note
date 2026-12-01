@@ -30,8 +30,6 @@ import { getDayOfWeek, parseDateKey } from "../calendar/dateUtils";
 // -> 2순위(폴백): 내부 API 구조가 변경된 환경에서는 분리된 WorkspaceLeaf의 MarkdownView를 마운트함.
 // -> 3순위(최후 폴백): 일반 textarea로 안전하게 동작을 보장함.
 
-const WEEKDAY_KR = ["일", "월", "화", "수", "목", "금", "토"];
-
 interface ScrollableMarkdownEditorCtor {
   new (app: App, container: HTMLElement, options: Record<string, unknown>): {
     editorEl: HTMLElement;
@@ -81,7 +79,7 @@ function resolveScrollableMarkdownEditorCtor(
       return null;
     }
 
-    const dummyEl = document.createElement("div");
+    const dummyEl = createDiv();
     const fakeFile = {
       basename: "",
       extension: "md",
@@ -112,11 +110,23 @@ function resolveScrollableMarkdownEditorCtor(
     if (editMode) {
       // embed.editMode는 MarkdownEmbedEditor 인스턴스이고, 그 상위 프로토타입이 범용 ScrollableMarkdownEditor임.
       // (MarkdownEmbedEditor는 MarkdownEmbed 전용 owner를 요구하므로 한 단계 위 부모 클래스를 상속해야 안전함)
-      const proto1 = Object.getPrototypeOf(editMode);
-      const proto2 = proto1 ? Object.getPrototypeOf(proto1) : null;
-      if (proto2 && typeof proto2.constructor === "function" && proto2.constructor !== Object) {
+      const proto1 = Object.getPrototypeOf(editMode) as {
+        constructor?: unknown;
+      } | null;
+      const proto2 = proto1
+        ? (Object.getPrototypeOf(proto1) as { constructor?: unknown } | null)
+        : null;
+      if (
+        proto2 &&
+        typeof proto2.constructor === "function" &&
+        proto2.constructor !== Object
+      ) {
         ctor = proto2.constructor as ScrollableMarkdownEditorCtor;
-      } else if (proto1 && typeof proto1.constructor === "function" && proto1.constructor !== Object) {
+      } else if (
+        proto1 &&
+        typeof proto1.constructor === "function" &&
+        proto1.constructor !== Object
+      ) {
         ctor = proto1.constructor as ScrollableMarkdownEditorCtor;
       }
     }
@@ -129,7 +139,7 @@ function resolveScrollableMarkdownEditorCtor(
     }
   } catch (err) {
     console.warn(
-      "[calendar-memo] ScrollableMarkdownEditor resolution failed, will use fallback:",
+      "[calendar-note] ScrollableMarkdownEditor resolution failed, will use fallback:",
       err
     );
   }
@@ -406,10 +416,12 @@ export class CalendarPopoverEditor {
     const maxH = Math.max(POPOVER_MIN_HEIGHT, window.innerHeight - margin * 2);
 
     if (this.currentSize.preset === "fullscreen") {
-      popoverEl.style.left = `${margin}px`;
-      popoverEl.style.top = `${margin}px`;
-      popoverEl.style.width = `${Math.round(maxW)}px`;
-      popoverEl.style.height = `${Math.round(maxH)}px`;
+      popoverEl.setCssProps({
+        left: `${margin}px`,
+        top: `${margin}px`,
+        width: `${Math.round(maxW)}px`,
+        height: `${Math.round(maxH)}px`,
+      });
       popoverEl.classList.add("is-fullscreen");
       popoverEl.classList.toggle("is-compact", maxW < 430);
       return;
@@ -435,10 +447,12 @@ export class CalendarPopoverEditor {
     left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
     top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
 
-    popoverEl.style.left = `${Math.round(left)}px`;
-    popoverEl.style.top = `${Math.round(top)}px`;
-    popoverEl.style.width = `${Math.round(width)}px`;
-    popoverEl.style.height = `${Math.round(height)}px`;
+    popoverEl.setCssProps({
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+      width: `${Math.round(width)}px`,
+      height: `${Math.round(height)}px`,
+    });
     popoverEl.classList.toggle("is-compact", width < 430);
   }
 
@@ -480,10 +494,12 @@ export class CalendarPopoverEditor {
       this.popoverEl.classList.remove("is-fullscreen");
     }
 
-    this.popoverEl.style.left = `${Math.round(left)}px`;
-    this.popoverEl.style.top = `${Math.round(top)}px`;
-    this.popoverEl.style.width = `${Math.round(nextW)}px`;
-    this.popoverEl.style.height = `${Math.round(nextH)}px`;
+    this.popoverEl.setCssProps({
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+      width: `${Math.round(nextW)}px`,
+      height: `${Math.round(nextH)}px`,
+    });
     this.popoverEl.classList.toggle("is-compact", nextW < 430);
 
     this.currentSize = {
@@ -534,8 +550,10 @@ export class CalendarPopoverEditor {
             window.innerHeight - startRect.height - margin
           )
         );
-        this.popoverEl.style.left = `${Math.round(nextLeft)}px`;
-        this.popoverEl.style.top = `${Math.round(nextTop)}px`;
+        this.popoverEl.setCssProps({
+          left: `${Math.round(nextLeft)}px`,
+          top: `${Math.round(nextTop)}px`,
+        });
       };
 
       const onUp = () => {
@@ -610,9 +628,11 @@ export class CalendarPopoverEditor {
             );
           }
 
-          this.popoverEl.style.left = `${Math.round(left)}px`;
-          this.popoverEl.style.width = `${Math.round(width)}px`;
-          this.popoverEl.style.height = `${Math.round(height)}px`;
+          this.popoverEl.setCssProps({
+            left: `${Math.round(left)}px`,
+            width: `${Math.round(width)}px`,
+            height: `${Math.round(height)}px`,
+          });
           this.popoverEl.classList.toggle("is-compact", width < 430);
         };
 
@@ -738,18 +758,20 @@ export class CalendarPopoverEditor {
       attr: { "aria-label": s.openInTabAria, type: "button" },
     });
     setIcon(openFileBtn, "external-link");
-    openFileBtn.addEventListener("click", async () => {
-      const content = this.getCurrentContent();
-      await this.close();
-      if (content.trim().length > 0) {
-        const file = this.getTargetFile(this.tab);
-        if (file) {
+    openFileBtn.addEventListener("click", () => {
+      void (async () => {
+        const content = this.getCurrentContent();
+        await this.close();
+        if (content.trim().length > 0) {
+          const file = this.getTargetFile(this.tab);
+          if (file) {
+            await this.app.workspace.getLeaf(true).openFile(file);
+          }
+        } else {
+          const file = await this.ensureTargetFileExists(this.tab);
           await this.app.workspace.getLeaf(true).openFile(file);
         }
-      } else {
-        const file = await this.ensureTargetFileExists(this.tab);
-        await this.app.workspace.getLeaf(true).openFile(file);
-      }
+      })();
     });
 
     const closeBtn = actions.createEl("button", {
@@ -807,11 +829,13 @@ export class CalendarPopoverEditor {
       setIcon(multiBtn.createSpan({ cls: "cm-fmt-icon" }), "layers");
       multiBtn.createSpan({ text: s.batchMultiCalendarBtn });
       multiBtn.addEventListener("mousedown", (e) => e.preventDefault());
-      multiBtn.addEventListener("click", async (e) => {
+      multiBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const switchFn = this.onSwitchToMultiCalendar;
-        await this.close();
-        switchFn?.();
+        void (async () => {
+          const switchFn = this.onSwitchToMultiCalendar;
+          await this.close();
+          switchFn?.();
+        })();
       });
     }
   }
@@ -1132,7 +1156,7 @@ export class CalendarPopoverEditor {
         const closePopover = () => void this.close(false);
         const cancelPopover = () => void this.close(true);
 
-        // eslint-disable-next-line @typescript-eslint/no-this-alias
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- 동적 서브클래스 내부에서 외부 팝오버 인스턴스에 접근 필요
         const self = this;
         class CalendarInlineEditor extends BaseEditor {
           get file() {
@@ -1209,7 +1233,7 @@ export class CalendarPopoverEditor {
         return true;
       } catch (err) {
         console.warn(
-          "[calendar-memo] ScrollableMarkdownEditor mount failed, falling back to MarkdownView:",
+          "[calendar-note] ScrollableMarkdownEditor mount failed, falling back to MarkdownView:",
           err
         );
         hostEl.empty();
@@ -1246,7 +1270,7 @@ export class CalendarPopoverEditor {
       return true;
     } catch (err) {
       console.warn(
-        "[calendar-memo] MarkdownView fallback failed, using textarea:",
+        "[calendar-note] MarkdownView fallback failed, using textarea:",
         err
       );
       hostEl.empty();
@@ -1344,7 +1368,7 @@ export class CalendarPopoverEditor {
         if (this.fallbackFileCreated) {
           const createdFile = this.getTargetFile(this.tab);
           if (createdFile) {
-            await this.app.vault.delete(createdFile);
+            await this.app.fileManager.trashFile(createdFile);
           }
         } else {
           await this.writeTargetMemo(this.tab, this.initialContent);
@@ -1460,10 +1484,12 @@ export class CalendarBatchPopover {
     let top = anchorRect.top - (height - anchorRect.height) / 2;
     left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
     top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
-    popoverEl.style.left = `${Math.round(left)}px`;
-    popoverEl.style.top = `${Math.round(top)}px`;
-    popoverEl.style.width = `${Math.round(width)}px`;
-    popoverEl.style.height = `${Math.round(height)}px`;
+    popoverEl.setCssProps({
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+      width: `${Math.round(width)}px`,
+      height: `${Math.round(height)}px`,
+    });
 
     // 1) 헤더
     const header = popoverEl.createDiv({ cls: "cm-popover-header" });
@@ -1703,8 +1729,6 @@ export class CalendarBatchPopover {
       });
       if (preset.id === "") {
         setIcon(swatch, "ban");
-      } else {
-        swatch.style.backgroundColor = preset.swatch;
       }
       swatch.addEventListener("mousedown", (e) => e.preventDefault());
       swatch.addEventListener("click", () => {

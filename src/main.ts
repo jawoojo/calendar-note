@@ -1,11 +1,10 @@
-import { Notice, Plugin, TFolder, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFolder, WorkspaceLeaf, getLanguage } from "obsidian";
 import {
   ALL_TABS_ID,
   CalendarMemoSettings,
   CountryOption,
   DEFAULT_SETTINGS,
   DEFAULT_TAB_ID,
-  UiLanguage,
 } from "./types";
 import { UiStrings, getStrings } from "./i18n";
 import { KoreanCalendarService } from "./calendar/koreanCalendar";
@@ -23,7 +22,7 @@ import { CalendarMemoSettingTab } from "./settings";
 import { CustomHolidaysModal, RecurringEventsModal } from "./ui/modals";
 import { getTodayKey, remapTabFolderPath } from "./calendar/dateUtils";
 
-// [ID 1.2] Calendar Memo 플러그인 진입점 및 수명 주기 관리
+// [ID 1.2] Calendar Note 플러그인 진입점 및 수명 주기 관리
 // -> 리본 아이콘/단축키 원클릭 토글, 볼트 파일 실시간 감시, 한국형 캘린더 서비스 초기화를 담당함.
 
 export default class CalendarMemoPlugin extends Plugin {
@@ -36,7 +35,7 @@ export default class CalendarMemoPlugin extends Plugin {
   private failedHolidayFetches = new Set<string>();
 
   t(): UiStrings {
-    return getStrings(this.settings.uiLanguage);
+    return getStrings(this.settings.uiLanguage, getLanguage());
   }
 
   async onload(): Promise<void> {
@@ -63,7 +62,7 @@ export default class CalendarMemoPlugin extends Plugin {
     );
 
     // [ID 1.2.1] 리본 아이콘 클릭 한 번으로 캘린더 뷰 열기/닫기 토글
-    this.addRibbonIcon("calendar-days", "Calendar Memo 열기/닫기", () => {
+    this.addRibbonIcon("calendar-days", "Toggle calendar note", () => {
       void this.toggleCalendarView();
     });
 
@@ -71,23 +70,25 @@ export default class CalendarMemoPlugin extends Plugin {
     // [ID 1.2.2] 열기 또는 이미 열려있으면 해당 캘린더 탭으로 즉시 포커스 이동
     // -> 다른 노트를 보다가 토글로 껐다 켜지 않고 단축키 한 번으로 캘린더 화면으로 바로 복귀하기 위함.
     this.addCommand({
-      id: "open-or-focus-calendar-memo",
-      name: "캘린더 메모장 열기 / 화면으로 이동",
+      id: "open-or-focus",
+      name: "캘린더 노트 열기 / 화면으로 이동",
       callback: () => void this.activateCalendarView(),
     });
 
     this.addCommand({
-      id: "toggle-calendar-memo",
-      name: "캘린더 메모장 열기/닫기 (토글)",
+      id: "toggle-view",
+      name: "캘린더 노트 열기/닫기 (토글)",
       callback: () => void this.toggleCalendarView(),
     });
 
     this.addCommand({
-      id: "open-today-memo-popover",
-      name: "오늘 날짜 메모 팝오버 바로 열기",
-      callback: async () => {
-        const view = await this.activateCalendarView();
-        view?.openPopoverForDate(getTodayKey());
+      id: "open-today-popover",
+      name: "오늘 날짜 노트 팝오버 바로 열기",
+      callback: () => {
+        void (async () => {
+          const view = await this.activateCalendarView();
+          view?.openPopoverForDate(getTodayKey());
+        })();
       },
     });
 
@@ -180,7 +181,7 @@ export default class CalendarMemoPlugin extends Plugin {
         loaded?.uiLanguage === "ko" ||
         loaded?.uiLanguage === "en" ||
         loaded?.uiLanguage === "auto"
-          ? (loaded.uiLanguage as UiLanguage)
+          ? loaded.uiLanguage
           : DEFAULT_SETTINGS.uiLanguage,
       useLocalHolidayName:
         typeof loaded?.useLocalHolidayName === "boolean"
@@ -280,7 +281,7 @@ export default class CalendarMemoPlugin extends Plugin {
           loadedCount++;
         } catch (err) {
           console.warn(
-            `[calendar-memo] Failed to fetch holidays for ${code}/${year}:`,
+            `[calendar-note] Failed to fetch holidays for ${code}/${year}:`,
             err
           );
           this.failedHolidayFetches.add(key);
@@ -388,11 +389,11 @@ export default class CalendarMemoPlugin extends Plugin {
     if (updatedTabs.length === 1) {
       const only = updatedTabs[0];
       new Notice(
-        `Calendar Memo: "${only.name}" 탭 경로가 "${only.nextPath}"(으)로 자동 업데이트되었습니다.`
+        `Calendar Note: "${only.name}" 탭 경로가 "${only.nextPath}"(으)로 자동 업데이트되었습니다.`
       );
     } else {
       new Notice(
-        `Calendar Memo: ${updatedTabs.length}개 탭의 폴더 경로가 자동 업데이트되었습니다.`
+        `Calendar Note: ${updatedTabs.length}개 탭의 폴더 경로가 자동 업데이트되었습니다.`
       );
     }
   }
@@ -438,7 +439,7 @@ export default class CalendarMemoPlugin extends Plugin {
       });
     }
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
     if (leaf.view instanceof CalendarMemoView) {
       leaf.view.focusGrid();
       return leaf.view;

@@ -213,8 +213,10 @@ export class TabConfigModal extends Modal {
       );
       if (emptyFolderSettingEl) {
         // 폴더 경로가 비어 있을 때만 미입력 동작 선택지를 활성화 표시
-        emptyFolderSettingEl.style.display =
-          normalizeFolderPath(this.folderValue) === "" ? "" : "none";
+        emptyFolderSettingEl.toggleClass(
+          "is-hidden",
+          normalizeFolderPath(this.folderValue) !== ""
+        );
       }
     };
 
@@ -457,43 +459,45 @@ export class TabConfigModal extends Modal {
       text: "저장",
       cls: "mod-cta",
     });
-    saveBtn.addEventListener("click", async () => {
-      const manualFolder = normalizeFolderPath(this.folderValue);
-      const trimmedName =
-        this.nameValue.trim() ||
-        manualFolder.split("/").pop() ||
-        "캘린더";
+    saveBtn.addEventListener("click", () => {
+      void (async () => {
+        const manualFolder = normalizeFolderPath(this.folderValue);
+        const trimmedName =
+          this.nameValue.trim() ||
+          manualFolder.split("/").pop() ||
+          "캘린더";
 
-      let normalizedFolder = manualFolder;
-      if (!normalizedFolder && this.emptyFolderMode === "create-by-tab-name") {
-        normalizedFolder = sanitizeFolderName(trimmedName) || "캘린더";
-        await this.plugin.vaultSync.ensureFolderExists(normalizedFolder);
-      }
+        let normalizedFolder = manualFolder;
+        if (!normalizedFolder && this.emptyFolderMode === "create-by-tab-name") {
+          normalizedFolder = sanitizeFolderName(trimmedName) || "캘린더";
+          await this.plugin.vaultSync.ensureFolderExists(normalizedFolder);
+        }
 
-      const trimmedFormat = this.formatValue.trim() || "YYYY-MM-DD";
-      const normalizedMonthly = normalizeFolderPath(this.monthlyFolderValue);
-      const normalizedYearly = normalizeFolderPath(this.yearlyFolderValue);
+        const trimmedFormat = this.formatValue.trim() || "YYYY-MM-DD";
+        const normalizedMonthly = normalizeFolderPath(this.monthlyFolderValue);
+        const normalizedYearly = normalizeFolderPath(this.yearlyFolderValue);
 
-      const tab: CalendarTab = this.existingTab
-        ? {
-            ...this.existingTab,
-            name: trimmedName,
-            folderPath: normalizedFolder,
-            dateFormat: trimmedFormat,
-            monthlyFolderPath: normalizedMonthly || undefined,
-            yearlyFolderPath: normalizedYearly || undefined,
-          }
-        : {
-            id: generateId("tab"),
-            name: trimmedName,
-            folderPath: normalizedFolder,
-            dateFormat: trimmedFormat,
-            monthlyFolderPath: normalizedMonthly || undefined,
-            yearlyFolderPath: normalizedYearly || undefined,
-          };
+        const tab: CalendarTab = this.existingTab
+          ? {
+              ...this.existingTab,
+              name: trimmedName,
+              folderPath: normalizedFolder,
+              dateFormat: trimmedFormat,
+              monthlyFolderPath: normalizedMonthly || undefined,
+              yearlyFolderPath: normalizedYearly || undefined,
+            }
+          : {
+              id: generateId("tab"),
+              name: trimmedName,
+              folderPath: normalizedFolder,
+              dateFormat: trimmedFormat,
+              monthlyFolderPath: normalizedMonthly || undefined,
+              yearlyFolderPath: normalizedYearly || undefined,
+            };
 
-      this.onSaved(tab);
-      this.close();
+        this.onSaved(tab);
+        this.close();
+      })();
     });
   }
 }
@@ -585,15 +589,17 @@ export class RecurringEventsModal extends Modal {
         text: "삭제",
         cls: "mod-warning",
       });
-      delBtn.addEventListener("click", async () => {
-        this.plugin.settings.recurringEvents =
-          this.plugin.settings.recurringEvents.filter((item) => item.id !== ev.id);
-        if (this.editingEvent?.id === ev.id) {
-          this.editingEvent = null;
-        }
-        await this.plugin.saveSettings();
-        this.onUpdated();
-        this.render();
+      delBtn.addEventListener("click", () => {
+        void (async () => {
+          this.plugin.settings.recurringEvents =
+            this.plugin.settings.recurringEvents.filter((item) => item.id !== ev.id);
+          if (this.editingEvent?.id === ev.id) {
+            this.editingEvent = null;
+          }
+          await this.plugin.saveSettings();
+          this.onUpdated();
+          this.render();
+        })();
       });
     }
   }
@@ -744,13 +750,13 @@ export class RecurringEventsModal extends Modal {
           .setValue(scope)
           .onChange((v) => {
             scope = v as "all" | "tab";
-            tabDropdownWrap.style.display = scope === "tab" ? "" : "none";
+            tabDropdownWrap.toggleClass("is-hidden", scope !== "tab");
           })
       );
     void scopeSetting;
 
     const tabDropdownWrap = formBox.createDiv();
-    tabDropdownWrap.style.display = scope === "tab" ? "" : "none";
+    tabDropdownWrap.toggleClass("is-hidden", scope !== "tab");
     new Setting(tabDropdownWrap).setName("대상 폴더 탭").addDropdown((dd) => {
       for (const tab of this.plugin.settings.tabs) {
         dd.addOption(tab.id, tab.name);
@@ -797,62 +803,64 @@ export class RecurringEventsModal extends Modal {
       text: editing ? "수정 저장" : "반복 일정 추가",
       cls: "mod-cta",
     });
-    submitBtn.addEventListener("click", async () => {
-      const trimmedTitle = title.trim();
-      if (!trimmedTitle) {
-        new Notice("일정 제목을 입력해 주세요.");
-        return;
-      }
-      if (frequency === "weekly" && weekdays.size === 0) {
-        new Notice("반복 요일을 하나 이상 선택해 주세요.");
-        return;
-      }
-
-      const resolvedBusinessNth =
-        frequency === "businessDay"
-          ? businessDayMode === "every"
-            ? 0
-            : businessDayMode === "last"
-              ? -1
-              : businessDayNth
-          : undefined;
-
-      const payload: RecurringEvent = {
-        id: editing?.id ?? generateId("rec"),
-        title: trimmedTitle,
-        frequency,
-        weekdays: frequency === "weekly" ? Array.from(weekdays).sort() : undefined,
-        monthOfYear: frequency === "yearly" ? monthOfYear : undefined,
-        dayOfMonth:
-          frequency === "monthly" || frequency === "yearly"
-            ? dayOfMonth
-            : undefined,
-        businessDayNth: resolvedBusinessNth,
-        startDate: startDate || getTodayKey(),
-        endDate: endDate.trim() || undefined,
-        scope,
-        tabId: scope === "tab" ? tabId : undefined,
-        color,
-        completedDates: editing?.completedDates ?? [],
-        excludedDates: editing?.excludedDates ?? [],
-      };
-
-      if (editing) {
-        const idx = this.plugin.settings.recurringEvents.findIndex(
-          (e) => e.id === editing.id
-        );
-        if (idx >= 0) {
-          this.plugin.settings.recurringEvents[idx] = payload;
+    submitBtn.addEventListener("click", () => {
+      void (async () => {
+        const trimmedTitle = title.trim();
+        if (!trimmedTitle) {
+          new Notice("일정 제목을 입력해 주세요.");
+          return;
         }
-        this.editingEvent = null;
-      } else {
-        this.plugin.settings.recurringEvents.push(payload);
-      }
+        if (frequency === "weekly" && weekdays.size === 0) {
+          new Notice("반복 요일을 하나 이상 선택해 주세요.");
+          return;
+        }
 
-      await this.plugin.saveSettings();
-      this.onUpdated();
-      new Notice(editing ? "반복 일정을 수정했습니다." : "반복 일정을 추가했습니다.");
-      this.render();
+        const resolvedBusinessNth =
+          frequency === "businessDay"
+            ? businessDayMode === "every"
+              ? 0
+              : businessDayMode === "last"
+                ? -1
+                : businessDayNth
+            : undefined;
+
+        const payload: RecurringEvent = {
+          id: editing?.id ?? generateId("rec"),
+          title: trimmedTitle,
+          frequency,
+          weekdays: frequency === "weekly" ? Array.from(weekdays).sort() : undefined,
+          monthOfYear: frequency === "yearly" ? monthOfYear : undefined,
+          dayOfMonth:
+            frequency === "monthly" || frequency === "yearly"
+              ? dayOfMonth
+              : undefined,
+          businessDayNth: resolvedBusinessNth,
+          startDate: startDate || getTodayKey(),
+          endDate: endDate.trim() || undefined,
+          scope,
+          tabId: scope === "tab" ? tabId : undefined,
+          color,
+          completedDates: editing?.completedDates ?? [],
+          excludedDates: editing?.excludedDates ?? [],
+        };
+
+        if (editing) {
+          const idx = this.plugin.settings.recurringEvents.findIndex(
+            (e) => e.id === editing.id
+          );
+          if (idx >= 0) {
+            this.plugin.settings.recurringEvents[idx] = payload;
+          }
+          this.editingEvent = null;
+        } else {
+          this.plugin.settings.recurringEvents.push(payload);
+        }
+
+        await this.plugin.saveSettings();
+        this.onUpdated();
+        new Notice(editing ? "반복 일정을 수정했습니다." : "반복 일정을 추가했습니다.");
+        this.render();
+      })();
     });
   }
 }
@@ -998,28 +1006,30 @@ export class CustomHolidaysModal extends Modal {
 
     const footer = formBox.createDiv({ cls: "cm-modal-footer" });
     const addBtn = footer.createEl("button", { text: "추가", cls: "mod-cta" });
-    addBtn.addEventListener("click", async () => {
-      if (!name.trim()) {
-        new Notice("이름을 입력해 주세요.");
-        return;
-      }
-      const parsedYear = yearStr ? Number(yearStr) : undefined;
-      const item: CustomHoliday = {
-        id: generateId("ch"),
-        name: name.trim(),
-        month,
-        day,
-        year: parsedYear && !Number.isNaN(parsedYear) ? parsedYear : undefined,
-        isLunar,
-        isHoliday,
-      };
-      this.plugin.settings.customHolidays.push(item);
-      this.plugin.koreanCalendar.setCustomHolidays(
-        this.plugin.settings.customHolidays
-      );
-      await this.plugin.saveSettings();
-      this.onUpdated();
-      this.render();
+    addBtn.addEventListener("click", () => {
+      void (async () => {
+        if (!name.trim()) {
+          new Notice("이름을 입력해 주세요.");
+          return;
+        }
+        const parsedYear = yearStr ? Number(yearStr) : undefined;
+        const item: CustomHoliday = {
+          id: generateId("ch"),
+          name: name.trim(),
+          month,
+          day,
+          year: parsedYear && !Number.isNaN(parsedYear) ? parsedYear : undefined,
+          isLunar,
+          isHoliday,
+        };
+        this.plugin.settings.customHolidays.push(item);
+        this.plugin.koreanCalendar.setCustomHolidays(
+          this.plugin.settings.customHolidays
+        );
+        await this.plugin.saveSettings();
+        this.onUpdated();
+        this.render();
+      })();
     });
 
     contentEl.createEl("h3", {
@@ -1052,15 +1062,17 @@ export class CustomHolidaysModal extends Modal {
         text: "삭제",
         cls: "mod-warning",
       });
-      delBtn.addEventListener("click", async () => {
-        this.plugin.settings.customHolidays =
-          this.plugin.settings.customHolidays.filter((c) => c.id !== item.id);
-        this.plugin.koreanCalendar.setCustomHolidays(
-          this.plugin.settings.customHolidays
-        );
-        await this.plugin.saveSettings();
-        this.onUpdated();
-        this.render();
+      delBtn.addEventListener("click", () => {
+        void (async () => {
+          this.plugin.settings.customHolidays =
+            this.plugin.settings.customHolidays.filter((c) => c.id !== item.id);
+          this.plugin.koreanCalendar.setCustomHolidays(
+            this.plugin.settings.customHolidays
+          );
+          await this.plugin.saveSettings();
+          this.onUpdated();
+          this.render();
+        })();
       });
     }
   }

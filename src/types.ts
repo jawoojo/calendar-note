@@ -178,7 +178,7 @@ export const DEFAULT_SETTINGS: CalendarMemoSettings = {
     {
       id: DEFAULT_TAB_ID,
       name: "기본",
-      folderPath: "Calendar Memo",
+      folderPath: "Calendar Note",
       dateFormat: "YYYY-MM-DD",
     },
   ],

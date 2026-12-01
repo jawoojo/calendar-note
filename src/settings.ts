@@ -24,7 +24,7 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
     containerEl.empty();
     const s = this.plugin.t();
 
-    containerEl.createEl("h2", { text: s.settingsTitle });
+    new Setting(containerEl).setName(s.settingsTitle).setHeading();
 
     // [ID 1.4.1] UI 표시 언어 선택 (자동 / 한국어 / English)
     new Setting(containerEl)
@@ -33,7 +33,7 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
       .addDropdown((dd) =>
         dd
           .addOption("auto", s.settingLangAuto)
-          .addOption("ko", "한국어 (Korean)")
+          .addOption("ko", "한국어")
           .addOption("en", "English")
           .setValue(this.plugin.settings.uiLanguage)
           .onChange(async (v) => {
@@ -105,7 +105,7 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
       );
 
     // [ID 2.5.4] 다국가 공휴일 선택 및 온디맨드 캐시 관리 UI
-    containerEl.createEl("h3", { text: s.settingHolidaySection });
+    new Setting(containerEl).setName(s.settingHolidaySection).setHeading();
 
     const currentCountry = this.plugin.settings.holidayCountry || "KR";
     const cachedYears = Object.keys(
@@ -206,7 +206,7 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
     }
 
     // 폴더 탭 관리 섹션
-    containerEl.createEl("h3", { text: s.settingTabsSection });
+    new Setting(containerEl).setName(s.settingTabsSection).setHeading();
 
     for (const tab of this.plugin.settings.tabs) {
       new Setting(containerEl)
@@ -217,19 +217,23 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
             new TabConfigModal(
               this.plugin,
               tab,
-              async (updated) => {
-                const idx = this.plugin.settings.tabs.findIndex(
-                  (t) => t.id === updated.id
-                );
-                if (idx >= 0) this.plugin.settings.tabs[idx] = updated;
-                this.plugin.vaultSync.invalidateTabCache(updated.id);
-                await this.plugin.saveSettings();
-                this.plugin.refreshAllViews();
-                this.display();
+              (updated) => {
+                void (async () => {
+                  const idx = this.plugin.settings.tabs.findIndex(
+                    (t) => t.id === updated.id
+                  );
+                  if (idx >= 0) this.plugin.settings.tabs[idx] = updated;
+                  this.plugin.vaultSync.invalidateTabCache(updated.id);
+                  await this.plugin.saveSettings();
+                  this.plugin.refreshAllViews();
+                  this.display();
+                })();
               },
-              async (deletedId) => {
-                await this.plugin.deleteTab(deletedId);
-                this.display();
+              (deletedId) => {
+                void (async () => {
+                  await this.plugin.deleteTab(deletedId);
+                  this.display();
+                })();
               }
             ).open();
           })
@@ -244,18 +248,20 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
           .setButtonText(s.settingAddTabBtn)
           .setCta()
           .onClick(() => {
-            new TabConfigModal(this.plugin, null, async (created) => {
-              this.plugin.settings.tabs.push(created);
-              this.plugin.settings.activeTabId = created.id;
-              await this.plugin.saveSettings();
-              this.plugin.refreshAllViews();
-              this.display();
+            new TabConfigModal(this.plugin, null, (created) => {
+              void (async () => {
+                this.plugin.settings.tabs.push(created);
+                this.plugin.settings.activeTabId = created.id;
+                await this.plugin.saveSettings();
+                this.plugin.refreshAllViews();
+                this.display();
+              })();
             }).open();
           })
       );
 
     // 반복 일정 & 커스텀 휴일 바로가기
-    containerEl.createEl("h3", { text: s.settingRecurringSection });
+    new Setting(containerEl).setName(s.settingRecurringSection).setHeading();
 
     new Setting(containerEl)
       .setName(s.modalRecurringTitle)

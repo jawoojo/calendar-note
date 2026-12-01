@@ -5,20 +5,23 @@ import { UiLanguage } from "./types";
 
 export type ResolvedLang = "ko" | "en";
 
-export function resolveUiLanguage(pref: UiLanguage): ResolvedLang {
+export function resolveUiLanguage(
+  pref: UiLanguage,
+  obsidianLang?: string
+): ResolvedLang {
   if (pref === "ko" || pref === "en") return pref;
+  if (obsidianLang) {
+    return obsidianLang.toLowerCase().startsWith("ko") ? "ko" : "en";
+  }
   try {
-    const g = globalThis as unknown as {
-      moment?: { locale?: () => string };
-      localStorage?: Storage;
-    };
-    const obsLang = g.localStorage?.getItem("language");
-    if (obsLang) {
-      return obsLang.toLowerCase().startsWith("ko") ? "ko" : "en";
-    }
-    const mLocale = g.moment?.locale?.();
-    if (mLocale) {
-      return mLocale.toLowerCase().startsWith("ko") ? "ko" : "en";
+    if (typeof window !== "undefined") {
+      const w = window as unknown as {
+        moment?: { locale?: () => string };
+      };
+      const mLocale = w.moment?.locale?.();
+      if (mLocale) {
+        return mLocale.toLowerCase().startsWith("ko") ? "ko" : "en";
+      }
     }
   } catch {
     // 테스트 환경 폴백
@@ -211,7 +214,7 @@ const KO_STRINGS: UiStrings = {
   formatMonthlyPopoverTitle: (y, m) => `${y}년 ${m}월 월간 메모`,
   formatYearlyPopoverTitle: (y) => `${y}년 연간 메모`,
   searchPlaceholder: "메모 검색... (Enter 다음 · Esc 닫기)",
-  searchTooltip: "캘린더 메모 검색 (Cmd/Ctrl + F)",
+  searchTooltip: "캘린더 노트 검색 (Cmd/Ctrl + F)",
   searchNoMatches: "결과 없음",
   colorPaletteTooltip: "선택된 셀 배경색 변경",
   undoLabel: "실행 취소",
@@ -297,7 +300,7 @@ const KO_STRINGS: UiStrings = {
   noticeDroppedSingle: (date, link) => `${date}에 ${link} 링크 추가됨`,
   noticeDroppedMulti: (date, n) => `${date}에 ${n}개 노트 링크 추가됨`,
   noticeTabAdded: (name) => `"${name}" 캘린더 탭이 추가되었습니다.`,
-  settingsTitle: "Calendar Memo 설정",
+  settingsTitle: "Calendar Note 설정",
   settingLangName: "표시 언어 (Language)",
   settingLangDesc: "플러그인 UI 언어를 선택합니다.",
   settingLangAuto: "자동 (옵시디언 언어 따라감)",
@@ -368,7 +371,7 @@ const EN_STRINGS: UiStrings = {
     `${EN_MONTHS_SHORT[m - 1]} ${y} · Monthly`,
   formatYearlyPopoverTitle: (y) => `${y} · Yearly`,
   searchPlaceholder: "Search memos... (Enter next · Esc close)",
-  searchTooltip: "Search calendar memos (Cmd/Ctrl + F)",
+  searchTooltip: "Search calendar notes (Cmd/Ctrl + F)",
   searchNoMatches: "No matches",
   colorPaletteTooltip: "Set background color for selected cells",
   undoLabel: "Undo",
@@ -454,9 +457,9 @@ const EN_STRINGS: UiStrings = {
   noticeDroppedSingle: (date, link) => `Linked ${link} to ${date}`,
   noticeDroppedMulti: (date, n) => `Linked ${n} notes to ${date}`,
   noticeTabAdded: (name) => `Added calendar tab "${name}".`,
-  settingsTitle: "Calendar Memo Settings",
+  settingsTitle: "Calendar Note Settings",
   settingLangName: "Interface Language",
-  settingLangDesc: "Choose the language for Calendar Memo UI.",
+  settingLangDesc: "Choose the language for Calendar Note UI.",
   settingLangAuto: "Auto (Follow Obsidian)",
   settingWeekStartName: "First Day of Week",
   settingWeekStartDesc: "Choose which weekday appears in the first column.",
@@ -496,7 +499,12 @@ const EN_STRINGS: UiStrings = {
   modalHolidayTitle: "Country & Custom Holidays",
 };
 
-export function getStrings(pref: UiLanguage): UiStrings {
-  return resolveUiLanguage(pref) === "en" ? EN_STRINGS : KO_STRINGS;
+export function getStrings(
+  pref: UiLanguage,
+  obsidianLang?: string
+): UiStrings {
+  return resolveUiLanguage(pref, obsidianLang) === "en"
+    ? EN_STRINGS
+    : KO_STRINGS;
 }
 

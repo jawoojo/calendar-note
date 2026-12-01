@@ -4,5 +4,7 @@ main.js
 .DS_Store
 data.json
 .env
+AI_HANDOFF.md
+prd.md
 
 

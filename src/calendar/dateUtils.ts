@@ -128,7 +128,8 @@ type MomentFactory = (
 ) => MomentLike;
 
 function getWindowMoment(): MomentFactory | null {
-  const g = globalThis as unknown as { moment?: MomentFactory };
+  if (typeof window === "undefined") return null;
+  const g = window as unknown as { moment?: MomentFactory };
   return typeof g.moment === "function" ? g.moment : null;
 }
 
