@@ -9,6 +9,8 @@ On a paper calendar, you run out of space after two words. On most digital calen
 
 > **Desktop only** · Obsidian `1.8.7+` · English & Korean
 
+![Calendar Note — Daily journal directly on the calendar grid](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/daily-note.png)
+
 ---
 
 ## Your Notes, Visible Right on the Calendar
@@ -20,6 +22,10 @@ Write as much as you want on any day, without losing the big picture of your mon
 - **Pop open a full editor anytime** — Press `Enter` or double-click any date to write in a floating Obsidian Live Preview popover (`Cmd/Ctrl + Enter` or click outside to save, `Esc` to cancel). Resize freely or switch `S / M / L / Full` presets.
 - **Continuous, uninterrupted flow** — Scroll smoothly across weeks and months without page breaks, move with arrow keys, and press `T` to jump back to today.
 
+| Personal To-Do Calendar | Work To-Do Calendar |
+| :---: | :---: |
+| ![Personal daily to-do calendar](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/daily-todo.png) | ![Work tasks calendar](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/work-todo.png) |
+
 ---
 
 ## Daily, Monthly & Yearly Notes Across Folders
@@ -28,8 +34,10 @@ Every date is just a plain `.md` file in your vault—zero lock-in, zero empty-f
 
 - **Daily Notes compatible** — Connects to any vault folder with custom Moment date formats (`YYYY-MM-DD`, `YYYY/MM/YYYY-MM-DD`, `YYYY-MM-DD (ddd)`, and more) with real-time two-way sync.
 - **Monthly & Yearly notes** — Open the focused month's or year's note right next to the `Today` button, with independently remembered window sizes and customizable folder paths (Periodic Notes compatible).
-- **Multi-folder tabs & unified All view** — Keep separate calendar notebooks for Work, Diary, or Projects (`Tab` / `Shift + Tab` or `Alt + 1–9`), or view them together in the `All` tab with per-calendar toggles.
+- **Multi-folder tabs & unified All view** — Keep separate calendar notebooks for Work, Diary, or Projects (`Tab` / `Shift + Tab` or `Alt + 1–9`), or combine only the calendars you want in the `All` tab with one-click filter toggles.
 - **Clean vault by default** — Empty dates never create files, and clearing a note removes the empty `.md` file automatically.
+
+![Calendar Note — Unified All view combining multiple to-do calendars](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/all-calendar.png)
 
 ---
 

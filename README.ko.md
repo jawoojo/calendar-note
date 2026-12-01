@@ -9,6 +9,8 @@
 
 > **데스크톱 전용** · Obsidian `1.8.7+` · 한국어 / English 자동 지원
 
+![Calendar Note — 달력 그리드 위에서 바로 읽는 일기장](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/daily-note.png)
+
 ---
 
 ## 달력 칸 안에 써 둔 글을, 열지 않고 한눈에
@@ -20,6 +22,10 @@
 - **필요할 땐 팝오버로 넓게 작성** — 날짜에서 `Enter` 또는 더블클릭으로 옵시디언 네이티브 Live Preview 팝오버를 열어 편하게 작성합니다(`Cmd/Ctrl + Enter`·바깥 클릭 저장, `Esc` 취소, `소 / 중 / 대 / 전체` 및 드래그 크기 기억).
 - **끊김 없는 연속 달력** — 월 경계 없이 위아래로 부드럽게 스크롤하고, 방향키 탐색과 `T` 오늘 이동으로 손이 멈추지 않습니다.
 
+| 일상 투두리스트 캘린더 | 업무 투두리스트 캘린더 |
+| :---: | :---: |
+| ![일상 투두리스트 캘린더](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/daily-todo.png) | ![업무 투두리스트 캘린더](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/work-todo.png) |
+
 ---
 
 ## 일간 · 월간 · 연간 노트와 멀티 폴더 탭
@@ -28,8 +34,10 @@
 
 - **데일리 노트 완벽 호환** — 원하는 폴더와 커스텀 날짜 포맷(`YYYY-MM-DD`, `YYYY/MM/YYYY-MM-DD`, `YYYY-MM-DD (ddd)` 등)을 연결해 양방향 실시간 동기화합니다.
 - **월간 · 연간 노트 팝오버** — 상단 `오늘` 버튼 옆 `월간` / `연간` 버튼으로 포커스된 달·연도의 노트를 바로 열어 작성할 수 있으며, 일간·월간·연간 각각의 창 크기와 저장 폴더(Periodic Notes 연동 가능)를 따로 설정·기억합니다.
-- **여러 개의 달력 노트북 & 전체 보기** — 일기·업무·프로젝트처럼 주제별 폴더 탭을 만들어 `Tab` / `Shift + Tab`, `Alt + 1~9`로 전환하거나 `전체` 탭에서 원하는 달력만 골라 합쳐 볼 수 있습니다.
+- **여러 개의 달력 노트북 & 전체 보기** — 일기·업무·프로젝트처럼 주제별 폴더 탭을 만들어 `Tab` / `Shift + Tab`, `Alt + 1~9`로 전환하거나 `전체` 탭에서 원하는 달력만 골라 한눈에 합쳐 볼 수 있습니다.
 - **빈 파일 없는 깔끔한 볼트** — 글을 쓰지 않은 날짜에는 파일이 생기지 않으며, 내용을 모두 지우면 빈 `.md` 파일이 자동으로 정리됩니다.
+
+![Calendar Note — 전체 보기 탭에서 일상·업무 투두리스트를 함께 표시](https://raw.githubusercontent.com/jawoojo/calendar-note/main/assets/all-calendar.png)
 
 ---
 
