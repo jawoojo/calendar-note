@@ -137,7 +137,10 @@ export class CalendarMemoSettingTab extends PluginSettingTab {
           (c) => c.code === currentCountry
         );
         for (const c of this.plugin.availableCountries) {
-          dd.addOption(c.code, c.name);
+          dd.addOption(
+            c.code,
+            c.code === "KR" ? s.countryKR : c.code === "NONE" ? s.countryNone : c.name
+          );
         }
         if (!hasCurrent) {
           dd.addOption(currentCountry, `${currentCountry}`);
