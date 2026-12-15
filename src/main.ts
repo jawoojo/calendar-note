@@ -67,23 +67,25 @@ export default class CalendarMemoPlugin extends Plugin {
     });
 
     // 명령어 등록 (단축키 커스터마이징 지원)
+    // 명령어 이름은 로드 시점의 표시 언어로 등록됨 (언어 변경 후 재시작/플러그인 재로드 시 반영)
+    const s = this.t();
     // [ID 1.2.2] 열기 또는 이미 열려있으면 해당 캘린더 탭으로 즉시 포커스 이동
     // -> 다른 노트를 보다가 토글로 껐다 켜지 않고 단축키 한 번으로 캘린더 화면으로 바로 복귀하기 위함.
     this.addCommand({
       id: "open-or-focus",
-      name: "캘린더 노트 열기 / 화면으로 이동",
+      name: s.cmdOpenOrFocus,
       callback: () => void this.activateCalendarView(),
     });
 
     this.addCommand({
       id: "toggle-view",
-      name: "캘린더 노트 열기/닫기 (토글)",
+      name: s.cmdToggleView,
       callback: () => void this.toggleCalendarView(),
     });
 
     this.addCommand({
       id: "open-today-popover",
-      name: "오늘 날짜 노트 팝오버 바로 열기",
+      name: s.cmdOpenTodayPopover,
       callback: () => {
         void (async () => {
           const view = await this.activateCalendarView();
@@ -94,7 +96,7 @@ export default class CalendarMemoPlugin extends Plugin {
 
     this.addCommand({
       id: "manage-recurring-events",
-      name: "반복 일정 관리 열기",
+      name: s.cmdManageRecurring,
       callback: () => {
         new RecurringEventsModal(
           this,
@@ -107,7 +109,7 @@ export default class CalendarMemoPlugin extends Plugin {
 
     this.addCommand({
       id: "manage-custom-holidays",
-      name: "커스텀 휴일 · 기념일 관리 열기",
+      name: s.cmdManageHolidays,
       callback: () => {
         new CustomHolidaysModal(this, () => this.refreshAllViews()).open();
       },
@@ -297,14 +299,10 @@ export default class CalendarMemoPlugin extends Plugin {
       await this.saveSettings();
       this.refreshAllViews();
       if (!silent) {
-        new Notice(
-          `${code} 공휴일 ${loadedCount}개 연도를 로컬에 저장했습니다. (이후 오프라인 동작)`
-        );
+        new Notice(this.t().noticeHolidaysCached(code, loadedCount));
       }
     } else if (failedCount > 0 && !silent) {
-      new Notice(
-        `${code} 공휴일 정보를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.`
-      );
+      new Notice(this.t().noticeHolidaysFailed(code));
     }
 
     return loadedCount;
@@ -388,13 +386,9 @@ export default class CalendarMemoPlugin extends Plugin {
 
     if (updatedTabs.length === 1) {
       const only = updatedTabs[0];
-      new Notice(
-        `Calendar Note: "${only.name}" 탭 경로가 "${only.nextPath}"(으)로 자동 업데이트되었습니다.`
-      );
+      new Notice(this.t().noticeTabPathUpdated(only.name, only.nextPath));
     } else {
-      new Notice(
-        `Calendar Note: ${updatedTabs.length}개 탭의 폴더 경로가 자동 업데이트되었습니다.`
-      );
+      new Notice(this.t().noticeTabPathsUpdated(updatedTabs.length));
     }
   }
 

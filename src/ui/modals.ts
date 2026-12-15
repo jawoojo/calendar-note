@@ -96,15 +96,18 @@ function readPeriodicNotesConfig(
 class VaultFolderSuggestModal extends FuzzySuggestModal<string> {
   private folders: string[];
   private onChoose: (folder: string) => void;
+  private rootLabel: string;
 
   constructor(
     app: App,
     folders: string[],
     placeholder: string,
+    rootLabel: string,
     onChoose: (folder: string) => void
   ) {
     super(app);
     this.folders = folders;
+    this.rootLabel = rootLabel;
     this.onChoose = onChoose;
     this.setPlaceholder(placeholder);
   }
@@ -114,7 +117,7 @@ class VaultFolderSuggestModal extends FuzzySuggestModal<string> {
   }
 
   getItemText(item: string): string {
-    return item || "(볼트 최상단 루트)";
+    return item || this.rootLabel;
   }
 
   onChooseItem(item: string): void {
@@ -171,7 +174,7 @@ export class TabConfigModal extends Modal {
     const manual = normalizeFolderPath(this.folderValue);
     if (manual) return manual;
     if (this.emptyFolderMode === "create-by-tab-name") {
-      return sanitizeFolderName(this.nameValue) || "새 캘린더";
+      return sanitizeFolderName(this.nameValue) || this.plugin.t().tabDefaultNewName;
     }
     return "";
   }
@@ -180,9 +183,10 @@ export class TabConfigModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("cm-modal");
+    const s = this.plugin.t();
 
     contentEl.createEl("h2", {
-      text: this.existingTab ? "캘린더 폴더 탭 편집" : "새 폴더 탭 추가",
+      text: this.existingTab ? s.modalTabEditTitle : s.modalTabAddTitle,
     });
 
     const previewEl = contentEl.createDiv({ cls: "cm-format-preview" });
@@ -208,9 +212,7 @@ export class TabConfigModal extends Modal {
         toYearKey(todayKey),
         this.yearlyFolderValue
       );
-      previewEl.setText(
-        `일간: ${dailySample}\n월간: ${monthlySample}\n연간: ${yearlySample}`
-      );
+      previewEl.setText(s.tabPreview(dailySample, monthlySample, yearlySample));
       if (emptyFolderSettingEl) {
         // 폴더 경로가 비어 있을 때만 미입력 동작 선택지를 활성화 표시
         emptyFolderSettingEl.toggleClass(
@@ -221,11 +223,11 @@ export class TabConfigModal extends Modal {
     };
 
     new Setting(contentEl)
-      .setName("탭 이름")
-      .setDesc("캘린더 상단 탭 바에 표시될 이름 (예: 업무, 일기, 프로젝트)")
+      .setName(s.tabNameName)
+      .setDesc(s.tabNameDesc)
       .addText((text) =>
         text
-          .setPlaceholder("예: 업무")
+          .setPlaceholder(s.tabNamePlaceholder)
           .setValue(this.nameValue)
           .onChange((v) => {
             this.nameValue = v;
@@ -248,15 +250,13 @@ export class TabConfigModal extends Modal {
     let yearlyFolderInputEl: HTMLInputElement | null = null;
 
     new Setting(contentEl)
-      .setName("일간 폴더 경로")
-      .setDesc(
-        "날짜별 .md 파일이 저장·조회될 볼트 내 경로 (비워두면 아래 미입력 옵션을 따름)"
-      )
+      .setName(s.tabDailyFolderName)
+      .setDesc(s.tabDailyFolderDesc)
       .addText((text) => {
         folderInputEl = text.inputEl;
         text.inputEl.setAttribute("list", datalistId);
         text
-          .setPlaceholder("예: Daily Notes 또는 Work/Calendar (비워두기 가능)")
+          .setPlaceholder(s.tabDailyFolderPlaceholder)
           .setValue(this.folderValue)
           .onChange((v) => {
             this.folderValue = v;
@@ -264,11 +264,12 @@ export class TabConfigModal extends Modal {
           });
       })
       .addButton((btn) =>
-        btn.setButtonText("선택").onClick(() => {
+        btn.setButtonText(s.tabBrowseBtn).onClick(() => {
           new VaultFolderSuggestModal(
             this.app,
             nonRootFolders,
-            "일간 메모 폴더 선택...",
+            s.tabPickDailyFolder,
+            s.tabVaultRoot,
             (picked) => {
               this.folderValue = picked;
               if (folderInputEl) folderInputEl.value = picked;
@@ -280,17 +281,12 @@ export class TabConfigModal extends Modal {
 
     // [ID 8.2.1] 폴더 경로 미입력 시 저장 위치 선택 (볼트 최상단 vs 탭 이름으로 새 폴더 생성)
     const emptyFolderSetting = new Setting(contentEl)
-      .setName("폴더 경로 미입력 시 위치")
-      .setDesc(
-        "폴더 경로를 비워두었을 때 볼트 최상단에 바로 저장할지, 탭 이름으로 새 폴더를 만들지 선택합니다."
-      )
+      .setName(s.tabEmptyFolderName)
+      .setDesc(s.tabEmptyFolderDesc)
       .addDropdown((dd) =>
         dd
-          .addOption(
-            "create-by-tab-name",
-            "볼트 상단에 탭 이름으로 새 폴더 생성"
-          )
-          .addOption("vault-root", "볼트 최상단(루트)에 바로 저장")
+          .addOption("create-by-tab-name", s.tabEmptyFolderCreate)
+          .addOption("vault-root", s.tabEmptyFolderRoot)
           .setValue(this.emptyFolderMode)
           .onChange((v) => {
             this.emptyFolderMode = v as "create-by-tab-name" | "vault-root";
@@ -300,10 +296,8 @@ export class TabConfigModal extends Modal {
     emptyFolderSettingEl = emptyFolderSetting.settingEl;
 
     new Setting(contentEl)
-      .setName("날짜 파일명 포맷")
-      .setDesc(
-        "옵시디언 데일리 노트 호환 Moment 포맷 (예: YYYY-MM-DD, YYYY/MM/YYYY-MM-DD, YYYY-MM-DD (ddd))"
-      )
+      .setName(s.tabDateFormatName)
+      .setDesc(s.tabDateFormatDesc)
       .addText((text) => {
         formatInputEl = text.inputEl;
         text
@@ -317,15 +311,13 @@ export class TabConfigModal extends Modal {
 
     // [ID 8.2.2] 월간 · 연간 메모 커스텀 폴더 선택 (타 캘린더/Periodic Notes 동기화·이관용)
     new Setting(contentEl)
-      .setName("월간 메모 폴더 (선택)")
-      .setDesc(
-        "YYYY-MM.md 저장 폴더. 비워두면 일간 폴더 하위 Monthly 폴더를 자동 사용합니다."
-      )
+      .setName(s.tabMonthlyFolderName)
+      .setDesc(s.tabMonthlyFolderDesc)
       .addText((text) => {
         monthlyFolderInputEl = text.inputEl;
         text.inputEl.setAttribute("list", datalistId);
         text
-          .setPlaceholder("비워두면 자동 (<탭 폴더>/Monthly)")
+          .setPlaceholder(s.tabMonthlyFolderPlaceholder)
           .setValue(this.monthlyFolderValue)
           .onChange((v) => {
             this.monthlyFolderValue = v;
@@ -333,11 +325,12 @@ export class TabConfigModal extends Modal {
           });
       })
       .addButton((btn) =>
-        btn.setButtonText("선택").onClick(() => {
+        btn.setButtonText(s.tabBrowseBtn).onClick(() => {
           new VaultFolderSuggestModal(
             this.app,
             nonRootFolders,
-            "월간 메모 폴더 선택...",
+            s.tabPickMonthlyFolder,
+            s.tabVaultRoot,
             (picked) => {
               this.monthlyFolderValue = picked;
               if (monthlyFolderInputEl) monthlyFolderInputEl.value = picked;
@@ -348,15 +341,13 @@ export class TabConfigModal extends Modal {
       );
 
     new Setting(contentEl)
-      .setName("연간 메모 폴더 (선택)")
-      .setDesc(
-        "YYYY.md 저장 폴더. 비워두면 일간 폴더 하위 Yearly 폴더를 자동 사용합니다."
-      )
+      .setName(s.tabYearlyFolderName)
+      .setDesc(s.tabYearlyFolderDesc)
       .addText((text) => {
         yearlyFolderInputEl = text.inputEl;
         text.inputEl.setAttribute("list", datalistId);
         text
-          .setPlaceholder("비워두면 자동 (<탭 폴더>/Yearly)")
+          .setPlaceholder(s.tabYearlyFolderPlaceholder)
           .setValue(this.yearlyFolderValue)
           .onChange((v) => {
             this.yearlyFolderValue = v;
@@ -364,11 +355,12 @@ export class TabConfigModal extends Modal {
           });
       })
       .addButton((btn) =>
-        btn.setButtonText("선택").onClick(() => {
+        btn.setButtonText(s.tabBrowseBtn).onClick(() => {
           new VaultFolderSuggestModal(
             this.app,
             nonRootFolders,
-            "연간 메모 폴더 선택...",
+            s.tabPickYearlyFolder,
+            s.tabVaultRoot,
             (picked) => {
               this.yearlyFolderValue = picked;
               if (yearlyFolderInputEl) yearlyFolderInputEl.value = picked;
@@ -382,12 +374,10 @@ export class TabConfigModal extends Modal {
     const dailyCfg = readCoreDailyNotesConfig(this.app);
     if (dailyCfg) {
       new Setting(contentEl)
-        .setName("옵시디언 데일리 노트 설정 가져오기")
-        .setDesc(
-          `현재 데일리 노트: 폴더 "${dailyCfg.folder || "(루트)"}" / 포맷 "${dailyCfg.format}"`
-        )
+        .setName(s.tabImportDailyName)
+        .setDesc(s.tabImportDailyDesc(dailyCfg.folder, dailyCfg.format))
         .addButton((btn) =>
-          btn.setButtonText("불러오기").onClick(() => {
+          btn.setButtonText(s.tabImportBtn).onClick(() => {
             this.folderValue = dailyCfg.folder;
             this.formatValue = dailyCfg.format;
             if (!dailyCfg.folder) {
@@ -396,10 +386,10 @@ export class TabConfigModal extends Modal {
             if (folderInputEl) folderInputEl.value = this.folderValue;
             if (formatInputEl) formatInputEl.value = this.formatValue;
             if (!this.nameValue.trim()) {
-              this.nameValue = dailyCfg.folder.split("/").pop() || "데일리 노트";
+              this.nameValue = dailyCfg.folder.split("/").pop() || s.tabDailyNotesDefaultName;
             }
             updatePreview();
-            new Notice("데일리 노트 설정을 불러왔습니다.");
+            new Notice(s.noticeDailyImported);
           })
         );
     }
@@ -408,12 +398,12 @@ export class TabConfigModal extends Modal {
     const periodicCfg = readPeriodicNotesConfig(this.app);
     if (periodicCfg) {
       new Setting(contentEl)
-        .setName("Periodic Notes 월간/연간 폴더 가져오기")
+        .setName(s.tabImportPeriodicName)
         .setDesc(
-          `월간: "${periodicCfg.monthlyFolder || "(미설정)"}" · 연간: "${periodicCfg.yearlyFolder || "(미설정)"}"`
+          s.tabImportPeriodicDesc(periodicCfg.monthlyFolder, periodicCfg.yearlyFolder)
         )
         .addButton((btn) =>
-          btn.setButtonText("불러오기").onClick(() => {
+          btn.setButtonText(s.tabImportBtn).onClick(() => {
             if (periodicCfg.monthlyFolder) {
               this.monthlyFolderValue = periodicCfg.monthlyFolder;
               if (monthlyFolderInputEl) {
@@ -427,7 +417,7 @@ export class TabConfigModal extends Modal {
               }
             }
             updatePreview();
-            new Notice("Periodic Notes 월간/연간 폴더를 불러왔습니다.");
+            new Notice(s.noticePeriodicImported);
           })
         );
     }
@@ -438,7 +428,7 @@ export class TabConfigModal extends Modal {
 
     if (this.existingTab && this.plugin.settings.tabs.length > 1) {
       const delBtn = footer.createEl("button", {
-        text: "탭 삭제",
+        text: s.ctxDeleteTab,
         cls: "mod-warning",
       });
       delBtn.addEventListener("click", () => {
@@ -452,11 +442,11 @@ export class TabConfigModal extends Modal {
     const spacer = footer.createDiv({ cls: "cm-spacer" });
     void spacer;
 
-    const cancelBtn = footer.createEl("button", { text: "취소" });
+    const cancelBtn = footer.createEl("button", { text: s.modalCancel });
     cancelBtn.addEventListener("click", () => this.close());
 
     const saveBtn = footer.createEl("button", {
-      text: "저장",
+      text: s.modalSave,
       cls: "mod-cta",
     });
     saveBtn.addEventListener("click", () => {
@@ -465,11 +455,11 @@ export class TabConfigModal extends Modal {
         const trimmedName =
           this.nameValue.trim() ||
           manualFolder.split("/").pop() ||
-          "캘린더";
+          s.tabFallbackName;
 
         let normalizedFolder = manualFolder;
         if (!normalizedFolder && this.emptyFolderMode === "create-by-tab-name") {
-          normalizedFolder = sanitizeFolderName(trimmedName) || "캘린더";
+          normalizedFolder = sanitizeFolderName(trimmedName) || s.tabFallbackName;
           await this.plugin.vaultSync.ensureFolderExists(normalizedFolder);
         }
 
@@ -535,15 +525,16 @@ export class RecurringEventsModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("cm-modal", "cm-recurring-modal");
+    const s = this.plugin.t();
 
-    contentEl.createEl("h2", { text: "반복 일정 관리" });
+    contentEl.createEl("h2", { text: s.modalRecurringTitle });
 
     // 1) 추가/편집 폼
     this.renderForm(contentEl);
 
     // 2) 등록된 반복 일정 목록
     contentEl.createEl("h3", {
-      text: `등록된 반복 일정 (${this.plugin.settings.recurringEvents.length})`,
+      text: s.recListHeading(this.plugin.settings.recurringEvents.length),
       cls: "cm-section-heading",
     });
 
@@ -551,7 +542,7 @@ export class RecurringEventsModal extends Modal {
     if (this.plugin.settings.recurringEvents.length === 0) {
       listEl.createDiv({
         cls: "cm-empty-hint",
-        text: "등록된 반복 일정이 없습니다. 위에서 새 반복 일정을 추가해 보세요.",
+        text: s.recEmpty,
       });
       return;
     }
@@ -569,24 +560,24 @@ export class RecurringEventsModal extends Modal {
 
       const tabName =
         ev.scope === "all"
-          ? "모든 탭 공통"
+          ? s.recScopeAll
           : this.plugin.settings.tabs.find((t) => t.id === ev.tabId)?.name ??
-            "특정 탭";
+            s.recScopeSpecific;
       const endLabel = ev.endDate ? ` ~ ${ev.endDate}` : "";
       info.createDiv({
         cls: "cm-list-sub",
-        text: `${describeRecurringEvent(ev)} · ${tabName} · ${ev.startDate}${endLabel}`,
+        text: `${describeRecurringEvent(ev, s)} · ${tabName} · ${ev.startDate}${endLabel}`,
       });
 
       const actions = row.createDiv({ cls: "cm-list-actions" });
-      const editBtn = actions.createEl("button", { text: "편집" });
+      const editBtn = actions.createEl("button", { text: s.settingEditBtn });
       editBtn.addEventListener("click", () => {
         this.editingEvent = ev;
         this.render();
       });
 
       const delBtn = actions.createEl("button", {
-        text: "삭제",
+        text: s.modalDelete,
         cls: "mod-warning",
       });
       delBtn.addEventListener("click", () => {
@@ -607,6 +598,7 @@ export class RecurringEventsModal extends Modal {
   private renderForm(containerEl: HTMLElement): void {
     const formBox = containerEl.createDiv({ cls: "cm-form-box" });
     const editing = this.editingEvent;
+    const s = this.plugin.t();
 
     let title = editing?.title ?? "";
     let frequency: RecurringFrequency = editing?.frequency ?? "weekly";
@@ -631,9 +623,9 @@ export class RecurringEventsModal extends Modal {
     let endDate = editing?.endDate ?? "";
     let color = editing?.color ?? "blue";
 
-    new Setting(formBox).setName("일정 제목").addText((t) =>
+    new Setting(formBox).setName(s.recTitleName).addText((t) =>
       t
-        .setPlaceholder("예: 주간 회의, 급여일, 월세 납부")
+        .setPlaceholder(s.recTitlePlaceholder)
         .setValue(title)
         .onChange((v) => {
           title = v;
@@ -645,9 +637,9 @@ export class RecurringEventsModal extends Modal {
     const renderDynamicFields = () => {
       dynamicArea.empty();
       if (frequency === "weekly") {
-        const setting = new Setting(dynamicArea).setName("반복 요일");
+        const setting = new Setting(dynamicArea).setName(s.recWeekdaysName);
         const dayWrap = setting.controlEl.createDiv({ cls: "cm-weekday-picker" });
-        const labels = ["일", "월", "화", "수", "목", "금", "토"];
+        const labels = s.weekdaysShortByDow;
         labels.forEach((lbl, idx) => {
           const btn = dayWrap.createEl("button", {
             text: lbl,
@@ -666,8 +658,8 @@ export class RecurringEventsModal extends Modal {
         });
       } else if (frequency === "monthly") {
         new Setting(dynamicArea)
-          .setName("매월 일자 (1~31)")
-          .setDesc("31일 설정 시 2월·4월 등 짧은 달에는 해당 월의 말일에 표시됩니다.")
+          .setName(s.recDayOfMonthName)
+          .setDesc(s.recDayOfMonthDesc)
           .addText((t) =>
             t.setValue(String(dayOfMonth)).onChange((v) => {
               const num = Number(v);
@@ -676,11 +668,11 @@ export class RecurringEventsModal extends Modal {
           );
       } else if (frequency === "yearly") {
         new Setting(dynamicArea)
-          .setName("매년 월 / 일")
-          .setDesc("생일·기념일·연간 갱신일 등에 사용합니다. (2월 29일은 평년에 2월 28일로 보정)")
+          .setName(s.recYearlyName)
+          .setDesc(s.recYearlyDesc)
           .addText((t) =>
             t
-              .setPlaceholder("월 (1~12)")
+              .setPlaceholder(s.monthPlaceholder)
               .setValue(String(monthOfYear))
               .onChange((v) => {
                 const num = Number(v);
@@ -689,7 +681,7 @@ export class RecurringEventsModal extends Modal {
           )
           .addText((t) =>
             t
-              .setPlaceholder("일 (1~31)")
+              .setPlaceholder(s.dayPlaceholder)
               .setValue(String(dayOfMonth))
               .onChange((v) => {
                 const num = Number(v);
@@ -698,13 +690,13 @@ export class RecurringEventsModal extends Modal {
           );
       } else if (frequency === "businessDay") {
         new Setting(dynamicArea)
-          .setName("영업일 규칙")
-          .setDesc("토·일요일과 한국 법정·대체공휴일, 커스텀 공휴일을 자동 제외합니다.")
+          .setName(s.recBizRuleName)
+          .setDesc(s.recBizRuleDesc)
           .addDropdown((dd) =>
             dd
-              .addOption("every", "매 영업일 (평일 중 공휴일 제외)")
-              .addOption("nth", "매월 N번째 영업일")
-              .addOption("last", "매월 마지막 영업일")
+              .addOption("every", s.recBizEvery)
+              .addOption("nth", s.recBizNth)
+              .addOption("last", s.recBizLast)
               .setValue(businessDayMode)
               .onChange((v) => {
                 businessDayMode = v as "every" | "nth" | "last";
@@ -714,7 +706,7 @@ export class RecurringEventsModal extends Modal {
 
         if (businessDayMode === "nth") {
           new Setting(dynamicArea)
-            .setName("N번째 영업일 (1~23)")
+            .setName(s.recBizNthName)
             .addText((t) =>
               t.setValue(String(businessDayNth)).onChange((v) => {
                 const n = Number(v);
@@ -725,13 +717,13 @@ export class RecurringEventsModal extends Modal {
       }
     };
 
-    new Setting(formBox).setName("반복 주기").addDropdown((dd) =>
+    new Setting(formBox).setName(s.recFrequencyName).addDropdown((dd) =>
       dd
-        .addOption("daily", "매일")
-        .addOption("weekly", "매주 (요일 지정)")
-        .addOption("monthly", "매월 (일자 지정)")
-        .addOption("yearly", "매년 (월·일 지정)")
-        .addOption("businessDay", "영업일 기준")
+        .addOption("daily", s.freqDaily)
+        .addOption("weekly", s.freqWeekly)
+        .addOption("monthly", s.freqMonthly)
+        .addOption("yearly", s.freqYearly)
+        .addOption("businessDay", s.freqBusinessDay)
         .setValue(frequency)
         .onChange((v) => {
           frequency = v as RecurringFrequency;
@@ -742,11 +734,11 @@ export class RecurringEventsModal extends Modal {
     renderDynamicFields();
 
     const scopeSetting = new Setting(formBox)
-      .setName("표시 범위")
+      .setName(s.recScopeName)
       .addDropdown((dd) =>
         dd
-          .addOption("tab", "현재 탭 전용")
-          .addOption("all", "모든 탭 공통")
+          .addOption("tab", s.recScopeThisTab)
+          .addOption("all", s.recScopeAll)
           .setValue(scope)
           .onChange((v) => {
             scope = v as "all" | "tab";
@@ -757,7 +749,7 @@ export class RecurringEventsModal extends Modal {
 
     const tabDropdownWrap = formBox.createDiv();
     tabDropdownWrap.toggleClass("is-hidden", scope !== "tab");
-    new Setting(tabDropdownWrap).setName("대상 폴더 탭").addDropdown((dd) => {
+    new Setting(tabDropdownWrap).setName(s.recTargetTabName).addDropdown((dd) => {
       for (const tab of this.plugin.settings.tabs) {
         dd.addOption(tab.id, tab.name);
       }
@@ -767,7 +759,7 @@ export class RecurringEventsModal extends Modal {
     });
 
     new Setting(formBox)
-      .setName("시작일 / 종료일 (선택)")
+      .setName(s.recDatesName)
       .addText((t) => {
         t.inputEl.type = "date";
         t.setValue(startDate).onChange((v) => {
@@ -781,9 +773,9 @@ export class RecurringEventsModal extends Modal {
         });
       });
 
-    new Setting(formBox).setName("배지 색상").addDropdown((dd) => {
+    new Setting(formBox).setName(s.recColorName).addDropdown((dd) => {
       for (const preset of CELL_COLOR_PRESETS.filter((p) => p.id !== "")) {
-        dd.addOption(preset.id, preset.label);
+        dd.addOption(preset.id, s.colorLabels[preset.id] ?? preset.label);
       }
       dd.setValue(color).onChange((v) => {
         color = v;
@@ -792,7 +784,7 @@ export class RecurringEventsModal extends Modal {
 
     const btnRow = formBox.createDiv({ cls: "cm-modal-footer" });
     if (editing) {
-      const cancelEditBtn = btnRow.createEl("button", { text: "편집 취소" });
+      const cancelEditBtn = btnRow.createEl("button", { text: s.recCancelEdit });
       cancelEditBtn.addEventListener("click", () => {
         this.editingEvent = null;
         this.render();
@@ -800,18 +792,18 @@ export class RecurringEventsModal extends Modal {
     }
 
     const submitBtn = btnRow.createEl("button", {
-      text: editing ? "수정 저장" : "반복 일정 추가",
+      text: editing ? s.recSaveEdit : s.recAddBtn,
       cls: "mod-cta",
     });
     submitBtn.addEventListener("click", () => {
       void (async () => {
         const trimmedTitle = title.trim();
         if (!trimmedTitle) {
-          new Notice("일정 제목을 입력해 주세요.");
+          new Notice(s.noticeRecTitleRequired);
           return;
         }
         if (frequency === "weekly" && weekdays.size === 0) {
-          new Notice("반복 요일을 하나 이상 선택해 주세요.");
+          new Notice(s.noticeRecWeekdayRequired);
           return;
         }
 
@@ -858,7 +850,7 @@ export class RecurringEventsModal extends Modal {
 
         await this.plugin.saveSettings();
         this.onUpdated();
-        new Notice(editing ? "반복 일정을 수정했습니다." : "반복 일정을 추가했습니다.");
+        new Notice(editing ? s.noticeRecUpdated : s.noticeRecAdded);
         this.render();
       })();
     });
@@ -886,8 +878,9 @@ export class CustomHolidaysModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("cm-modal");
+    const s = this.plugin.t();
 
-    contentEl.createEl("h2", { text: "국가 공휴일 · 커스텀 휴일 관리" });
+    contentEl.createEl("h2", { text: s.modalHolidayTitle });
 
     // [ID 2.5.5] 캘린더 상단 '휴일' 버튼에서도 바로 국가를 전환할 수 있도록 단축 선택기 제공
     const countryBox = contentEl.createDiv({ cls: "cm-form-box" });
@@ -897,22 +890,23 @@ export class CustomHolidaysModal extends Modal {
     ).sort();
 
     new Setting(countryBox)
-      .setName("공휴일 국가 (Holiday Country)")
+      .setName(s.hcCountryName)
       .setDesc(
         currentCountry === "KR"
-          ? "대한민국 — 내장 오프라인 공휴일·음력 사용 중"
+          ? s.hcDescKR
           : currentCountry === "NONE"
-            ? "국가 공휴일 꺼짐 (아래 커스텀 휴일만 표시)"
-            : `해외 공휴일 로컬 캐시 (${
-                cachedYears.length > 0 ? cachedYears.join(", ") : "동기화 대기"
-              })`
+            ? s.hcDescNone
+            : s.hcDescCached(cachedYears)
       )
       .addDropdown((dd) => {
         const hasCurrent = this.plugin.availableCountries.some(
           (c) => c.code === currentCountry
         );
         for (const c of this.plugin.availableCountries) {
-          dd.addOption(c.code, c.name);
+          dd.addOption(
+            c.code,
+            c.code === "KR" ? s.countryKR : c.code === "NONE" ? s.countryNone : c.name
+          );
         }
         if (!hasCurrent) {
           dd.addOption(currentCountry, currentCountry);
@@ -925,23 +919,23 @@ export class CustomHolidaysModal extends Modal {
       })
       .addButton((btn) =>
         btn
-          .setButtonText("110+ 국가")
-          .setTooltip("전 세계 110개국 이상 전체 목록 불러오기")
+          .setButtonText(s.hcLoadAllBtn)
+          .setTooltip(s.hcLoadAllTip)
           .onClick(async () => {
             btn.setDisabled(true);
             try {
               const list = await this.plugin.loadAllCountriesFromNager();
-              new Notice(`${list.length - 2}개 국가 목록을 불러왔습니다.`);
+              new Notice(s.noticeCountriesLoaded(list.length - 2));
               this.render();
             } catch {
-              new Notice("전체 국가 목록을 불러오지 못했습니다.");
+              new Notice(s.noticeCountriesFailed);
               btn.setDisabled(false);
             }
           })
       );
 
     contentEl.createEl("h3", {
-      text: "커스텀 휴일 · 기념일 추가",
+      text: s.hcAddHeading,
       cls: "cm-section-heading",
     });
 
@@ -953,17 +947,17 @@ export class CustomHolidaysModal extends Modal {
     let isLunar = false;
     let isHoliday = true;
 
-    new Setting(formBox).setName("이름").addText((t) =>
-      t.setPlaceholder("예: 창립기념일, 어머니 생신").onChange((v) => {
+    new Setting(formBox).setName(s.hcNameName).addText((t) =>
+      t.setPlaceholder(s.hcNamePlaceholder).onChange((v) => {
         name = v;
       })
     );
 
     new Setting(formBox)
-      .setName("월 / 일")
+      .setName(s.hcMonthDayName)
       .addText((t) =>
         t
-          .setPlaceholder("월 (1~12)")
+          .setPlaceholder(s.monthPlaceholder)
           .setValue("1")
           .onChange((v) => {
             const n = Number(v);
@@ -972,7 +966,7 @@ export class CustomHolidaysModal extends Modal {
       )
       .addText((t) =>
         t
-          .setPlaceholder("일 (1~31)")
+          .setPlaceholder(s.dayPlaceholder)
           .setValue("1")
           .onChange((v) => {
             const n = Number(v);
@@ -981,23 +975,23 @@ export class CustomHolidaysModal extends Modal {
       );
 
     new Setting(formBox)
-      .setName("특정 연도 (선택)")
-      .setDesc("비워두면 매년 반복 적용됩니다. 임시공휴일 등은 연도를 입력하세요.")
+      .setName(s.hcYearName)
+      .setDesc(s.hcYearDesc)
       .addText((t) =>
-        t.setPlaceholder("예: 2026 (비워두면 매년)").onChange((v) => {
+        t.setPlaceholder(s.hcYearPlaceholder).onChange((v) => {
           yearStr = v.trim();
         })
       );
 
-    new Setting(formBox).setName("음력 날짜").addToggle((tg) =>
+    new Setting(formBox).setName(s.hcLunarName).addToggle((tg) =>
       tg.setValue(isLunar).onChange((v) => {
         isLunar = v;
       })
     );
 
     new Setting(formBox)
-      .setName("휴일(빨간 날)로 취급")
-      .setDesc("끄면 기념일로 표시되며 영업일 계산에서 제외되지 않습니다.")
+      .setName(s.hcIsHolidayName)
+      .setDesc(s.hcIsHolidayDesc)
       .addToggle((tg) =>
         tg.setValue(isHoliday).onChange((v) => {
           isHoliday = v;
@@ -1005,11 +999,11 @@ export class CustomHolidaysModal extends Modal {
       );
 
     const footer = formBox.createDiv({ cls: "cm-modal-footer" });
-    const addBtn = footer.createEl("button", { text: "추가", cls: "mod-cta" });
+    const addBtn = footer.createEl("button", { text: s.modalAdd, cls: "mod-cta" });
     addBtn.addEventListener("click", () => {
       void (async () => {
         if (!name.trim()) {
-          new Notice("이름을 입력해 주세요.");
+          new Notice(s.noticeNameRequired);
           return;
         }
         const parsedYear = yearStr ? Number(yearStr) : undefined;
@@ -1033,7 +1027,7 @@ export class CustomHolidaysModal extends Modal {
     });
 
     contentEl.createEl("h3", {
-      text: `등록된 항목 (${this.plugin.settings.customHolidays.length})`,
+      text: s.hcListHeading(this.plugin.settings.customHolidays.length),
       cls: "cm-section-heading",
     });
 
@@ -1041,7 +1035,7 @@ export class CustomHolidaysModal extends Modal {
     if (this.plugin.settings.customHolidays.length === 0) {
       listEl.createDiv({
         cls: "cm-empty-hint",
-        text: "등록된 커스텀 휴일/기념일이 없습니다.",
+        text: s.hcEmpty,
       });
       return;
     }
@@ -1050,16 +1044,19 @@ export class CustomHolidaysModal extends Modal {
       const row = listEl.createDiv({ cls: "cm-list-row" });
       const info = row.createDiv({ cls: "cm-list-info" });
       info.createDiv({ cls: "cm-list-title", text: item.name });
-      const kind = item.isHoliday ? "휴일" : "기념일";
-      const cal = item.isLunar ? "음력" : "양력";
-      const yr = item.year ? `${item.year}년` : "매년";
       info.createDiv({
         cls: "cm-list-sub",
-        text: `${yr} ${cal} ${item.month}월 ${item.day}일 · ${kind}`,
+        text: s.hcItemSummary(
+          item.year,
+          item.isLunar,
+          item.month,
+          item.day,
+          item.isHoliday
+        ),
       });
 
       const delBtn = row.createEl("button", {
-        text: "삭제",
+        text: s.modalDelete,
         cls: "mod-warning",
       });
       delBtn.addEventListener("click", () => {

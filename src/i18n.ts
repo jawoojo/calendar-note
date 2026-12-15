@@ -170,6 +170,139 @@ export interface UiStrings {
   modalTabEditTitle: string;
   modalRecurringTitle: string;
   modalHolidayTitle: string;
+  // 명령어 (Command palette)
+  cmdOpenOrFocus: string;
+  cmdToggleView: string;
+  cmdOpenTodayPopover: string;
+  cmdManageRecurring: string;
+  cmdManageHolidays: string;
+  // 플러그인 알림
+  noticeHolidaysCached: (code: string, years: number) => string;
+  noticeHolidaysFailed: (code: string) => string;
+  noticeTabPathUpdated: (name: string, path: string) => string;
+  noticeTabPathsUpdated: (count: number) => string;
+  // 실행 취소 기록 라벨
+  historyAddLinks: string;
+  historyPaste: string;
+  historyDelete: string;
+  // 팝오버
+  resizeAria: string;
+  memoPlaceholder: string;
+  lunarPrefix: string;
+  // 국가 선택
+  countryKR: string;
+  countryNone: string;
+  // 반복 일정 요약
+  describeDaily: string;
+  describeWeekly: (days: string[]) => string;
+  describeMonthly: (day: number) => string;
+  describeYearly: (month: number, day: number) => string;
+  describeBizEvery: string;
+  describeBizLast: string;
+  describeBizNthFromEnd: (n: number) => string;
+  describeBizNth: (n: number) => string;
+  // 폴더 탭 모달
+  tabVaultRoot: string;
+  tabDefaultNewName: string;
+  tabFallbackName: string;
+  tabPreview: (daily: string, monthly: string, yearly: string) => string;
+  tabNameName: string;
+  tabNameDesc: string;
+  tabNamePlaceholder: string;
+  tabDailyFolderName: string;
+  tabDailyFolderDesc: string;
+  tabDailyFolderPlaceholder: string;
+  tabBrowseBtn: string;
+  tabPickDailyFolder: string;
+  tabEmptyFolderName: string;
+  tabEmptyFolderDesc: string;
+  tabEmptyFolderCreate: string;
+  tabEmptyFolderRoot: string;
+  tabDateFormatName: string;
+  tabDateFormatDesc: string;
+  tabMonthlyFolderName: string;
+  tabMonthlyFolderDesc: string;
+  tabMonthlyFolderPlaceholder: string;
+  tabPickMonthlyFolder: string;
+  tabYearlyFolderName: string;
+  tabYearlyFolderDesc: string;
+  tabYearlyFolderPlaceholder: string;
+  tabPickYearlyFolder: string;
+  tabImportDailyName: string;
+  tabImportDailyDesc: (folder: string, format: string) => string;
+  tabImportBtn: string;
+  tabDailyNotesDefaultName: string;
+  noticeDailyImported: string;
+  tabImportPeriodicName: string;
+  tabImportPeriodicDesc: (monthly: string, yearly: string) => string;
+  noticePeriodicImported: string;
+  // 반복 일정 모달
+  recListHeading: (count: number) => string;
+  recEmpty: string;
+  recScopeAll: string;
+  recScopeSpecific: string;
+  recTitleName: string;
+  recTitlePlaceholder: string;
+  recWeekdaysName: string;
+  recDayOfMonthName: string;
+  recDayOfMonthDesc: string;
+  recYearlyName: string;
+  recYearlyDesc: string;
+  monthPlaceholder: string;
+  dayPlaceholder: string;
+  recBizRuleName: string;
+  recBizRuleDesc: string;
+  recBizEvery: string;
+  recBizNth: string;
+  recBizLast: string;
+  recBizNthName: string;
+  recFrequencyName: string;
+  freqDaily: string;
+  freqWeekly: string;
+  freqMonthly: string;
+  freqYearly: string;
+  freqBusinessDay: string;
+  recScopeName: string;
+  recScopeThisTab: string;
+  recTargetTabName: string;
+  recDatesName: string;
+  recColorName: string;
+  recCancelEdit: string;
+  recSaveEdit: string;
+  recAddBtn: string;
+  noticeRecTitleRequired: string;
+  noticeRecWeekdayRequired: string;
+  noticeRecUpdated: string;
+  noticeRecAdded: string;
+  // 휴일 모달
+  hcCountryName: string;
+  hcDescKR: string;
+  hcDescNone: string;
+  hcDescCached: (years: string[]) => string;
+  hcLoadAllBtn: string;
+  hcLoadAllTip: string;
+  noticeCountriesLoaded: (count: number) => string;
+  noticeCountriesFailed: string;
+  hcAddHeading: string;
+  hcNameName: string;
+  hcNamePlaceholder: string;
+  hcMonthDayName: string;
+  hcYearName: string;
+  hcYearDesc: string;
+  hcYearPlaceholder: string;
+  hcLunarName: string;
+  hcIsHolidayName: string;
+  hcIsHolidayDesc: string;
+  noticeNameRequired: string;
+  hcListHeading: (count: number) => string;
+  hcEmpty: string;
+  hcItemSummary: (
+    year: number | undefined,
+    isLunar: boolean | undefined,
+    month: number,
+    day: number,
+    isHoliday: boolean | undefined
+  ) => string;
 }
 
 const EN_MONTHS_SHORT = [
@@ -186,6 +319,21 @@ const EN_MONTHS_SHORT = [
   "Nov",
   "Dec",
 ];
+
+function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
 
 const KO_STRINGS: UiStrings = {
   lang: "ko",
@@ -340,6 +488,141 @@ const KO_STRINGS: UiStrings = {
   modalTabEditTitle: "캘린더 폴더 탭 편집",
   modalRecurringTitle: "반복 일정 관리",
   modalHolidayTitle: "국가 공휴일 · 커스텀 휴일 관리",
+  cmdOpenOrFocus: "캘린더 노트 열기 / 화면으로 이동",
+  cmdToggleView: "캘린더 노트 열기/닫기 (토글)",
+  cmdOpenTodayPopover: "오늘 날짜 노트 팝오버 바로 열기",
+  cmdManageRecurring: "반복 일정 관리 열기",
+  cmdManageHolidays: "커스텀 휴일 · 기념일 관리 열기",
+  noticeHolidaysCached: (code, n) =>
+    `${code} 공휴일 ${n}개 연도를 로컬에 저장했습니다. (이후 오프라인 동작)`,
+  noticeHolidaysFailed: (code) =>
+    `${code} 공휴일 정보를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.`,
+  noticeTabPathUpdated: (name, path) =>
+    `Calendar Note: "${name}" 탭 경로가 "${path}"(으)로 자동 업데이트되었습니다.`,
+  noticeTabPathsUpdated: (n) =>
+    `Calendar Note: ${n}개 탭의 폴더 경로가 자동 업데이트되었습니다.`,
+  historyAddLinks: "노트 링크 추가",
+  historyPaste: "붙여넣기(추가)",
+  historyDelete: "셀 삭제",
+  resizeAria: "창 크기 조절",
+  memoPlaceholder: "메모를 입력하세요...",
+  lunarPrefix: "음",
+  countryKR: "대한민국 (South Korea · 내장 오프라인)",
+  countryNone: "공휴일 표시 안 함 (None)",
+  describeDaily: "매일",
+  describeWeekly: (days) => (days.length > 0 ? `매주 ${days.join("·")}` : "매주"),
+  describeMonthly: (d) => `매월 ${d}일`,
+  describeYearly: (m, d) => `매년 ${m}월 ${d}일`,
+  describeBizEvery: "매 영업일",
+  describeBizLast: "매월 마지막 영업일",
+  describeBizNthFromEnd: (n) => `매월 끝에서 ${n}번째 영업일`,
+  describeBizNth: (n) => `매월 ${n}번째 영업일`,
+  tabVaultRoot: "(볼트 최상단 루트)",
+  tabDefaultNewName: "새 캘린더",
+  tabFallbackName: "캘린더",
+  tabPreview: (d, m, y) => `일간: ${d}\n월간: ${m}\n연간: ${y}`,
+  tabNameName: "탭 이름",
+  tabNameDesc: "캘린더 상단 탭 바에 표시될 이름 (예: 업무, 일기, 프로젝트)",
+  tabNamePlaceholder: "예: 업무",
+  tabDailyFolderName: "일간 폴더 경로",
+  tabDailyFolderDesc:
+    "날짜별 .md 파일이 저장·조회될 볼트 내 경로 (비워두면 아래 미입력 옵션을 따름)",
+  tabDailyFolderPlaceholder: "예: Daily Notes 또는 Work/Calendar (비워두기 가능)",
+  tabBrowseBtn: "선택",
+  tabPickDailyFolder: "일간 메모 폴더 선택...",
+  tabEmptyFolderName: "폴더 경로 미입력 시 위치",
+  tabEmptyFolderDesc:
+    "폴더 경로를 비워두었을 때 볼트 최상단에 바로 저장할지, 탭 이름으로 새 폴더를 만들지 선택합니다.",
+  tabEmptyFolderCreate: "볼트 상단에 탭 이름으로 새 폴더 생성",
+  tabEmptyFolderRoot: "볼트 최상단(루트)에 바로 저장",
+  tabDateFormatName: "날짜 파일명 포맷",
+  tabDateFormatDesc:
+    "옵시디언 데일리 노트 호환 Moment 포맷 (예: YYYY-MM-DD, YYYY/MM/YYYY-MM-DD, YYYY-MM-DD (ddd))",
+  tabMonthlyFolderName: "월간 메모 폴더 (선택)",
+  tabMonthlyFolderDesc:
+    "YYYY-MM.md 저장 폴더. 비워두면 일간 폴더 하위 Monthly 폴더를 자동 사용합니다.",
+  tabMonthlyFolderPlaceholder: "비워두면 자동 (<탭 폴더>/Monthly)",
+  tabPickMonthlyFolder: "월간 메모 폴더 선택...",
+  tabYearlyFolderName: "연간 메모 폴더 (선택)",
+  tabYearlyFolderDesc:
+    "YYYY.md 저장 폴더. 비워두면 일간 폴더 하위 Yearly 폴더를 자동 사용합니다.",
+  tabYearlyFolderPlaceholder: "비워두면 자동 (<탭 폴더>/Yearly)",
+  tabPickYearlyFolder: "연간 메모 폴더 선택...",
+  tabImportDailyName: "옵시디언 데일리 노트 설정 가져오기",
+  tabImportDailyDesc: (folder, format) =>
+    `현재 데일리 노트: 폴더 "${folder || "(루트)"}" / 포맷 "${format}"`,
+  tabImportBtn: "불러오기",
+  tabDailyNotesDefaultName: "데일리 노트",
+  noticeDailyImported: "데일리 노트 설정을 불러왔습니다.",
+  tabImportPeriodicName: "Periodic Notes 월간/연간 폴더 가져오기",
+  tabImportPeriodicDesc: (m, y) =>
+    `월간: "${m || "(미설정)"}" · 연간: "${y || "(미설정)"}"`,
+  noticePeriodicImported: "Periodic Notes 월간/연간 폴더를 불러왔습니다.",
+  recListHeading: (n) => `등록된 반복 일정 (${n})`,
+  recEmpty: "등록된 반복 일정이 없습니다. 위에서 새 반복 일정을 추가해 보세요.",
+  recScopeAll: "모든 탭 공통",
+  recScopeSpecific: "특정 탭",
+  recTitleName: "일정 제목",
+  recTitlePlaceholder: "예: 주간 회의, 급여일, 월세 납부",
+  recWeekdaysName: "반복 요일",
+  recDayOfMonthName: "매월 일자 (1~31)",
+  recDayOfMonthDesc: "31일 설정 시 2월·4월 등 짧은 달에는 해당 월의 말일에 표시됩니다.",
+  recYearlyName: "매년 월 / 일",
+  recYearlyDesc:
+    "생일·기념일·연간 갱신일 등에 사용합니다. (2월 29일은 평년에 2월 28일로 보정)",
+  monthPlaceholder: "월 (1~12)",
+  dayPlaceholder: "일 (1~31)",
+  recBizRuleName: "영업일 규칙",
+  recBizRuleDesc:
+    "토·일요일과 선택한 국가의 공휴일, 커스텀 공휴일을 자동 제외합니다.",
+  recBizEvery: "매 영업일 (평일 중 공휴일 제외)",
+  recBizNth: "매월 N번째 영업일",
+  recBizLast: "매월 마지막 영업일",
+  recBizNthName: "N번째 영업일 (1~23)",
+  recFrequencyName: "반복 주기",
+  freqDaily: "매일",
+  freqWeekly: "매주 (요일 지정)",
+  freqMonthly: "매월 (일자 지정)",
+  freqYearly: "매년 (월·일 지정)",
+  freqBusinessDay: "영업일 기준",
+  recScopeName: "표시 범위",
+  recScopeThisTab: "현재 탭 전용",
+  recTargetTabName: "대상 폴더 탭",
+  recDatesName: "시작일 / 종료일 (선택)",
+  recColorName: "배지 색상",
+  recCancelEdit: "편집 취소",
+  recSaveEdit: "수정 저장",
+  recAddBtn: "반복 일정 추가",
+  noticeRecTitleRequired: "일정 제목을 입력해 주세요.",
+  noticeRecWeekdayRequired: "반복 요일을 하나 이상 선택해 주세요.",
+  noticeRecUpdated: "반복 일정을 수정했습니다.",
+  noticeRecAdded: "반복 일정을 추가했습니다.",
+  hcCountryName: "공휴일 국가 (Holiday Country)",
+  hcDescKR: "대한민국 — 내장 오프라인 공휴일·음력 사용 중",
+  hcDescNone: "국가 공휴일 꺼짐 (아래 커스텀 휴일만 표시)",
+  hcDescCached: (years) =>
+    `해외 공휴일 로컬 캐시 (${years.length > 0 ? years.join(", ") : "동기화 대기"})`,
+  hcLoadAllBtn: "110+ 국가",
+  hcLoadAllTip: "전 세계 110개국 이상 전체 목록 불러오기",
+  noticeCountriesLoaded: (n) => `${n}개 국가 목록을 불러왔습니다.`,
+  noticeCountriesFailed: "전체 국가 목록을 불러오지 못했습니다.",
+  hcAddHeading: "커스텀 휴일 · 기념일 추가",
+  hcNameName: "이름",
+  hcNamePlaceholder: "예: 창립기념일, 어머니 생신",
+  hcMonthDayName: "월 / 일",
+  hcYearName: "특정 연도 (선택)",
+  hcYearDesc: "비워두면 매년 반복 적용됩니다. 임시공휴일 등은 연도를 입력하세요.",
+  hcYearPlaceholder: "예: 2026 (비워두면 매년)",
+  hcLunarName: "음력 날짜",
+  hcIsHolidayName: "휴일(빨간 날)로 취급",
+  hcIsHolidayDesc: "끄면 기념일로 표시되며 영업일 계산에서 제외되지 않습니다.",
+  noticeNameRequired: "이름을 입력해 주세요.",
+  hcListHeading: (n) => `등록된 항목 (${n})`,
+  hcEmpty: "등록된 커스텀 휴일/기념일이 없습니다.",
+  hcItemSummary: (year, isLunar, month, day, isHoliday) =>
+    `${year ? `${year}년` : "매년"} ${isLunar ? "음력" : "양력"} ${month}월 ${day}일 · ${
+      isHoliday ? "휴일" : "기념일"
+    }`,
 };
 
 const EN_STRINGS: UiStrings = {
@@ -497,6 +780,145 @@ const EN_STRINGS: UiStrings = {
   modalTabEditTitle: "Edit Folder Tab",
   modalRecurringTitle: "Recurring Events",
   modalHolidayTitle: "Country & Custom Holidays",
+  cmdOpenOrFocus: "Open calendar / go to calendar",
+  cmdToggleView: "Toggle calendar open/closed",
+  cmdOpenTodayPopover: "Open today's note popover",
+  cmdManageRecurring: "Manage recurring events",
+  cmdManageHolidays: "Manage custom holidays & anniversaries",
+  noticeHolidaysCached: (code, n) =>
+    `Saved ${n} year(s) of ${code} holidays locally (works offline from now on).`,
+  noticeHolidaysFailed: (code) =>
+    `Couldn't load ${code} holidays. Please check your internet connection.`,
+  noticeTabPathUpdated: (name, path) =>
+    `Calendar Note: Tab "${name}" folder was updated to "${path}".`,
+  noticeTabPathsUpdated: (n) =>
+    `Calendar Note: Folder paths for ${n} tabs were updated.`,
+  historyAddLinks: "Add note links",
+  historyPaste: "Paste (append)",
+  historyDelete: "Clear cells",
+  resizeAria: "Resize window",
+  memoPlaceholder: "Write a memo...",
+  lunarPrefix: "Lunar",
+  countryKR: "South Korea (built-in, offline)",
+  countryNone: "No country holidays",
+  describeDaily: "Daily",
+  describeWeekly: (days) => (days.length > 0 ? `Weekly on ${days.join(", ")}` : "Weekly"),
+  describeMonthly: (d) => `Monthly on day ${d}`,
+  describeYearly: (m, d) => `Yearly on ${EN_MONTHS_SHORT[m - 1] ?? m} ${d}`,
+  describeBizEvery: "Every business day",
+  describeBizLast: "Last business day of the month",
+  describeBizNthFromEnd: (n) => `${ordinal(n)}-to-last business day of the month`,
+  describeBizNth: (n) => `${ordinal(n)} business day of the month`,
+  tabVaultRoot: "(Vault root)",
+  tabDefaultNewName: "New Calendar",
+  tabFallbackName: "Calendar",
+  tabPreview: (d, m, y) => `Daily: ${d}\nMonthly: ${m}\nYearly: ${y}`,
+  tabNameName: "Tab name",
+  tabNameDesc: "Name shown in the calendar's tab bar (e.g. Work, Journal, Projects)",
+  tabNamePlaceholder: "e.g. Work",
+  tabDailyFolderName: "Daily notes folder",
+  tabDailyFolderDesc:
+    "Vault folder where dated .md files are saved and read (if empty, the option below applies)",
+  tabDailyFolderPlaceholder: "e.g. Daily Notes or Work/Calendar (optional)",
+  tabBrowseBtn: "Browse",
+  tabPickDailyFolder: "Choose daily notes folder...",
+  tabEmptyFolderName: "When folder is empty",
+  tabEmptyFolderDesc:
+    "If no folder is set, choose whether to save at the vault root or create a new folder named after the tab.",
+  tabEmptyFolderCreate: "Create a new folder named after the tab",
+  tabEmptyFolderRoot: "Save directly in the vault root",
+  tabDateFormatName: "Date file name format",
+  tabDateFormatDesc:
+    "Moment format, compatible with Obsidian Daily Notes (e.g. YYYY-MM-DD, YYYY/MM/YYYY-MM-DD, YYYY-MM-DD (ddd))",
+  tabMonthlyFolderName: "Monthly notes folder (optional)",
+  tabMonthlyFolderDesc:
+    "Folder for YYYY-MM.md files. If empty, a Monthly subfolder of the daily folder is used.",
+  tabMonthlyFolderPlaceholder: "Automatic if empty (<tab folder>/Monthly)",
+  tabPickMonthlyFolder: "Choose monthly notes folder...",
+  tabYearlyFolderName: "Yearly notes folder (optional)",
+  tabYearlyFolderDesc:
+    "Folder for YYYY.md files. If empty, a Yearly subfolder of the daily folder is used.",
+  tabYearlyFolderPlaceholder: "Automatic if empty (<tab folder>/Yearly)",
+  tabPickYearlyFolder: "Choose yearly notes folder...",
+  tabImportDailyName: "Import Obsidian Daily Notes settings",
+  tabImportDailyDesc: (folder, format) =>
+    `Current Daily Notes: folder "${folder || "(root)"}" / format "${format}"`,
+  tabImportBtn: "Import",
+  tabDailyNotesDefaultName: "Daily Notes",
+  noticeDailyImported: "Imported Daily Notes settings.",
+  tabImportPeriodicName: "Import Periodic Notes monthly/yearly folders",
+  tabImportPeriodicDesc: (m, y) =>
+    `Monthly: "${m || "(not set)"}" · Yearly: "${y || "(not set)"}"`,
+  noticePeriodicImported: "Imported Periodic Notes monthly/yearly folders.",
+  recListHeading: (n) => `Saved recurring events (${n})`,
+  recEmpty: "No recurring events yet. Add one above.",
+  recScopeAll: "All tabs",
+  recScopeSpecific: "Specific tab",
+  recTitleName: "Event title",
+  recTitlePlaceholder: "e.g. Weekly meeting, Payday, Rent",
+  recWeekdaysName: "Repeat on",
+  recDayOfMonthName: "Day of month (1–31)",
+  recDayOfMonthDesc:
+    "In shorter months (e.g. February, April), days past the end show on the last day of the month.",
+  recYearlyName: "Month / day",
+  recYearlyDesc:
+    "For birthdays, anniversaries, yearly renewals, etc. (Feb 29 shows on Feb 28 in non-leap years.)",
+  monthPlaceholder: "Month (1–12)",
+  dayPlaceholder: "Day (1–31)",
+  recBizRuleName: "Business-day rule",
+  recBizRuleDesc:
+    "Skips weekends, public holidays of your selected country, and custom holidays.",
+  recBizEvery: "Every business day (weekdays except holidays)",
+  recBizNth: "Nth business day of the month",
+  recBizLast: "Last business day of the month",
+  recBizNthName: "Which business day (1–23)",
+  recFrequencyName: "Repeat",
+  freqDaily: "Daily",
+  freqWeekly: "Weekly (choose days)",
+  freqMonthly: "Monthly (choose date)",
+  freqYearly: "Yearly (choose month & day)",
+  freqBusinessDay: "By business day",
+  recScopeName: "Show in",
+  recScopeThisTab: "This tab only",
+  recTargetTabName: "Folder tab",
+  recDatesName: "Start / end date (optional)",
+  recColorName: "Badge color",
+  recCancelEdit: "Cancel edit",
+  recSaveEdit: "Save changes",
+  recAddBtn: "Add recurring event",
+  noticeRecTitleRequired: "Please enter an event title.",
+  noticeRecWeekdayRequired: "Please choose at least one day of the week.",
+  noticeRecUpdated: "Recurring event updated.",
+  noticeRecAdded: "Recurring event added.",
+  hcCountryName: "Holiday country",
+  hcDescKR: "South Korea — using built-in offline holidays and lunar calendar",
+  hcDescNone: "Country holidays off (only custom holidays below are shown)",
+  hcDescCached: (years) =>
+    `Holidays cached locally (${years.length > 0 ? years.join(", ") : "waiting to sync"})`,
+  hcLoadAllBtn: "110+ countries",
+  hcLoadAllTip: "Load the full list of 110+ countries",
+  noticeCountriesLoaded: (n) => `Loaded ${n} countries.`,
+  noticeCountriesFailed: "Couldn't load the full country list.",
+  hcAddHeading: "Add custom holiday or anniversary",
+  hcNameName: "Name",
+  hcNamePlaceholder: "e.g. Company anniversary, Mom's birthday",
+  hcMonthDayName: "Month / day",
+  hcYearName: "Specific year (optional)",
+  hcYearDesc: "Leave empty to repeat every year. Enter a year for one-off holidays.",
+  hcYearPlaceholder: "e.g. 2026 (empty = every year)",
+  hcLunarName: "Lunar date",
+  hcIsHolidayName: "Treat as a day off (red day)",
+  hcIsHolidayDesc:
+    "If off, it's shown as an anniversary and still counts as a business day.",
+  noticeNameRequired: "Please enter a name.",
+  hcListHeading: (n) => `Saved items (${n})`,
+  hcEmpty: "No custom holidays or anniversaries yet.",
+  hcItemSummary: (year, isLunar, month, day, isHoliday) =>
+    [
+      year ? String(year) : "Every year",
+      `${isLunar ? "Lunar " : ""}${EN_MONTHS_SHORT[month - 1] ?? month} ${day}`,
+      isHoliday ? "Holiday" : "Anniversary",
+    ].join(" · "),
 };
 
 export function getStrings(

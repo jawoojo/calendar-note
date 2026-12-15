@@ -582,7 +582,7 @@ export class CalendarPopoverEditor {
     for (const dir of directions) {
       const handle = popoverEl.createDiv({
         cls: `cm-popover-resize cm-resize-${dir}`,
-        attr: { "aria-label": "창 크기 조절" },
+        attr: { "aria-label": this.strings.resizeAria },
       });
 
       handle.addEventListener("pointerdown", (e) => {
@@ -1281,7 +1281,7 @@ export class CalendarPopoverEditor {
   private mountTextareaFallback(hostEl: HTMLElement): void {
     const textarea = hostEl.createEl("textarea", {
       cls: "cm-popover-textarea-fallback",
-      attr: { placeholder: "메모를 입력하세요..." },
+      attr: { placeholder: this.strings.memoPlaceholder },
     });
     textarea.value = this.initialContent;
     textarea.addEventListener("input", () => {

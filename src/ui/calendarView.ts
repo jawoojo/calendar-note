@@ -2363,7 +2363,7 @@ export class CalendarMemoView extends ItemView {
     if (before !== merged) {
       await this.plugin.vaultSync.writeMemo(activeTab, dateKey, merged);
       this.undoHistory.push({
-        label: "노트 링크 추가",
+        label: this.plugin.t().historyAddLinks,
         changes: [
           {
             type: "content",
@@ -2375,10 +2375,11 @@ export class CalendarMemoView extends ItemView {
         ],
       });
       this.updateUndoRedoButtons();
+      const s = this.plugin.t();
       new Notice(
         links.length === 1
-          ? `${dateKey}에 ${links[0]} 링크 추가됨`
-          : `${dateKey}에 ${links.length}개 노트 링크 추가됨`
+          ? s.noticeDroppedSingle(dateKey, links[0])
+          : s.noticeDroppedMulti(dateKey, links.length)
       );
     }
   }
@@ -2432,11 +2433,7 @@ export class CalendarMemoView extends ItemView {
     }
 
     const nonEmptyCount = entries.filter((e) => e.content.trim().length > 0).length;
-    new Notice(
-      nonEmptyCount > 0
-        ? `${selected.length}개 셀(메모 ${nonEmptyCount}개) 복사됨`
-        : `${selected.length}개 빈 셀 복사됨`
-    );
+    new Notice(this.plugin.t().noticeCopied(selected.length, nonEmptyCount));
   }
 
   private async pasteIntoSelection(): Promise<void> {
@@ -2481,9 +2478,10 @@ export class CalendarMemoView extends ItemView {
     }
 
     if (changes.length > 0) {
-      this.undoHistory.push({ label: "붙여넣기(추가)", changes });
+      const s = this.plugin.t();
+      this.undoHistory.push({ label: s.historyPaste, changes });
       this.updateUndoRedoButtons();
-      new Notice(`${changes.length}개 날짜에 내용 추가 완료`);
+      new Notice(s.noticePasted(changes.length));
     }
   }
 
@@ -2510,9 +2508,10 @@ export class CalendarMemoView extends ItemView {
     }
 
     if (changes.length > 0) {
-      this.undoHistory.push({ label: "셀 삭제", changes });
+      const s = this.plugin.t();
+      this.undoHistory.push({ label: s.historyDelete, changes });
       this.updateUndoRedoButtons();
-      new Notice(`${changes.length}개 날짜 메모 삭제됨`);
+      new Notice(s.noticeDeleted(changes.length));
     }
   }
 
@@ -2616,7 +2615,7 @@ export class CalendarMemoView extends ItemView {
     if (!batch) return;
     await this.applyHistoryChanges(batch.changes, "undo");
     this.updateUndoRedoButtons();
-    new Notice(`실행 취소: ${batch.label}`);
+    new Notice(this.plugin.t().noticeUndo(batch.label));
   }
 
   private async performRedo(): Promise<void> {
@@ -2624,7 +2623,7 @@ export class CalendarMemoView extends ItemView {
     if (!batch) return;
     await this.applyHistoryChanges(batch.changes, "redo");
     this.updateUndoRedoButtons();
-    new Notice(`다시 실행: ${batch.label}`);
+    new Notice(this.plugin.t().noticeRedo(batch.label));
   }
 
   private async applyHistoryChanges(

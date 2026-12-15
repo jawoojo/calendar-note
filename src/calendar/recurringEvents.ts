@@ -1,4 +1,5 @@
 import { ALL_TABS_ID, DateKey, RecurringEvent } from "../types";
+import { UiStrings, getStrings } from "../i18n";
 import {
   getDayOfWeek,
   getDaysInMonth,
@@ -9,8 +10,6 @@ import {
 // [ID 3.1] 반복 일정 매칭 및 영업일 산술 엔진
 // -> 매일/매주(요일)/매월(일자)/영업일(매 영업일, N번째 영업일, 마지막 영업일) 규칙을 계산하며,
 //    .md 파일을 생성하지 않고 캘린더 셀 상단 오버레이로 표시할 일정을 순수 함수로 산출함.
-
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export type IsBusinessDayFn = (dateKey: DateKey) => boolean;
 
@@ -157,27 +156,30 @@ export function excludeRecurringOccurrence(
   }
 }
 
-export function describeRecurringEvent(event: RecurringEvent): string {
+export function describeRecurringEvent(
+  event: RecurringEvent,
+  s: UiStrings = getStrings("ko")
+): string {
   switch (event.frequency) {
     case "daily":
-      return "매일";
+      return s.describeDaily;
     case "weekly": {
       const days = [...(event.weekdays ?? [])]
         .sort((a, b) => a - b)
-        .map((d) => WEEKDAY_LABELS[d] ?? "")
+        .map((d) => s.weekdaysShortByDow[d] ?? "")
         .filter(Boolean);
-      return days.length > 0 ? `매주 ${days.join("·")}` : "매주";
+      return s.describeWeekly(days);
     }
     case "monthly":
-      return `매월 ${event.dayOfMonth ?? 1}일`;
+      return s.describeMonthly(event.dayOfMonth ?? 1);
     case "yearly":
-      return `매년 ${event.monthOfYear ?? 1}월 ${event.dayOfMonth ?? 1}일`;
+      return s.describeYearly(event.monthOfYear ?? 1, event.dayOfMonth ?? 1);
     case "businessDay": {
       const nth = event.businessDayNth ?? 0;
-      if (nth === 0) return "매 영업일";
-      if (nth === -1) return "매월 마지막 영업일";
-      if (nth < 0) return `매월 끝에서 ${Math.abs(nth)}번째 영업일`;
-      return `매월 ${nth}번째 영업일`;
+      if (nth === 0) return s.describeBizEvery;
+      if (nth === -1) return s.describeBizLast;
+      if (nth < 0) return s.describeBizNthFromEnd(Math.abs(nth));
+      return s.describeBizNth(nth);
     }
   }
 }
